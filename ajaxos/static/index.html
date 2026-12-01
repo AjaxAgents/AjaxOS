@@ -1,0 +1,25 @@
+<!doctype html>
+<!--
+  AjaxOS - the single page every screen is drawn into.
+  ELI5: this file only loads the styles and starts js/app.js; app.js does the rest.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AjaxOS</title>
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/Inter-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/shell.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/views.css">
+  <script src="/static/js/theme-boot.js"></script>
+  <script type="module" src="/static/js/app.js"></script>
+</head>
+<body>
+  <div id="root"></div>
+  <noscript>AjaxOS needs JavaScript turned on.</noscript>
+</body>
+</html>

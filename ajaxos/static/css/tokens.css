@@ -1,0 +1,137 @@
+/* ==========================================================================
+   Design tokens: every colour, font, size and timing the site uses, in one place.
+
+   ELI5: instead of typing "#0133A2" in fifty places, everything says
+   var(--ajax). Change it here and the whole site follows. The dark theme is the
+   same list with different values (see [data-theme="dark"] below).
+   ========================================================================== */
+
+@font-face { font-family: "Inter"; src: url("../fonts/Inter-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Barlow Semi Condensed"; src: url("../fonts/BarlowSemiCondensed-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Barlow Semi Condensed"; src: url("../fonts/BarlowSemiCondensed-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Barlow Semi Condensed"; src: url("../fonts/BarlowSemiCondensed-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
+:root {
+  /* Ajax brand blue (from the lock logo) and its tints */
+  --ajax: #0133A2;
+  --ajax-600: #0A3FB8;
+  --ajax-700: #022C8C;
+  --ajax-800: #00257A;
+  --ajax-50: #EDF2FC;
+  --ajax-100: #D6E1F7;
+  --ajax-200: #AFC3EE;
+  --ajax-300: #7F9EE0;
+
+  /* The top bar: a deep navy cut from the same blue */
+  --chrome: #0C1A3A;
+  --chrome-2: #14264D;
+  --chrome-3: #1D3363;
+  --chrome-line: rgba(255, 255, 255, .10);
+  --chrome-text: #EAF0FA;
+  --chrome-muted: #97A6C4;
+
+  /* Steel greys: page, surfaces, lines, text */
+  --canvas: #EEF1F5;
+  --surface: #FFFFFF;
+  --surface-2: #F6F8FA;
+  --surface-3: #EDF0F4;
+  --line: #DCE1E8;
+  --line-soft: #E9EDF2;
+  --line-strong: #C3CBD6;
+  --text: #17202C;
+  --text-2: #3E4857;
+  --muted: #677385;
+  --faint: #959FAE;
+
+  /* Meaning colours - used ONLY to mean something (never as decoration) */
+  --crit: #C42B2B;       /* critical path, overdue, failed */
+  --crit-soft: #FCE9E9;
+  --warn: #9A6400;       /* at risk, needs review */
+  --warn-soft: #FDF1D8;
+  --ok: #16794A;         /* passed, approved, on track */
+  --ok-soft: #E1F3E9;
+  --hazard: #FFC61A;     /* Under Construction tape only */
+
+  /* Chart series (identity only - validated for colour-blind separation, see docs/DESIGN.md) */
+  --series-1: #2E66D6;
+  --series-2: #00A88A;
+  --series-3: #8A6BE8;
+  --series-ref: #8E99A8; /* planned / baseline reference lines, always dashed */
+  --hazard-ink: #000000;
+
+  /* Type */
+  --font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --display: "Barlow Semi Condensed", "Arial Narrow", "Segoe UI", sans-serif;
+  --fs-xs: 11.5px;
+  --fs-sm: 12.5px;
+  --fs: 13.5px;
+  --fs-md: 15px;
+  --fs-lg: 18px;
+  --fs-xl: 24px;
+  --fs-2xl: 32px;
+
+  /* Shape: radius grows with the size of the thing */
+  --r-xs: 3px;   /* chips, bars */
+  --r-sm: 5px;   /* inputs, buttons */
+  --r: 8px;      /* panels */
+  --r-lg: 12px;  /* modals, drawers */
+
+  --sh-1: 0 1px 2px rgba(16, 24, 40, .06);
+  --sh-2: 0 6px 16px rgba(16, 24, 40, .08), 0 1px 3px rgba(16, 24, 40, .06);
+  --sh-3: 0 22px 60px rgba(12, 26, 58, .28), 0 2px 8px rgba(12, 26, 58, .12);
+
+  /* Motion: quick and crisp */
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --t-fast: 120ms;
+  --t: 200ms;
+  --t-slow: 320ms;
+
+  /* Layout */
+  --topbar: 52px;
+  --rail: 60px;
+  --rail-open: 228px;
+  --row: 34px;
+
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --ajax: #4D7CE8;
+  --ajax-600: #6A92EE;
+  --ajax-700: #3A69D6;
+  --ajax-800: #2E58BF;
+  --ajax-50: #15213F;
+  --ajax-100: #1C2D57;
+  --ajax-200: #2B4380;
+  --ajax-300: #4467B8;
+  --chrome: #080F20;
+  --chrome-2: #111B33;
+  --chrome-3: #1A2848;
+  --canvas: #0D131E;
+  --surface: #141B28;
+  --surface-2: #192131;
+  --surface-3: #1F2839;
+  --line: #273146;
+  --line-soft: #1F2839;
+  --line-strong: #36425A;
+  --text: #E5EAF2;
+  --text-2: #C3CCDA;
+  --muted: #8B97AC;
+  --faint: #66728A;
+  --crit: #F06A6A;
+  --crit-soft: #3A1A1D;
+  --warn: #E0A93B;
+  --warn-soft: #362A12;
+  --ok: #4CC38A;
+  --ok-soft: #132E23;
+  --series-1: #4D7CE8;
+  --series-2: #00A888;
+  --series-3: #9887EF;
+  --series-ref: #6B778D;
+  --sh-1: 0 1px 2px rgba(0, 0, 0, .3);
+  --sh-2: 0 8px 20px rgba(0, 0, 0, .35);
+  --sh-3: 0 24px 64px rgba(0, 0, 0, .55);
+  color-scheme: dark;
+}
+
+[data-density="compact"] { --row: 28px; --fs: 13px; }
