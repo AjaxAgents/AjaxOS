@@ -15,7 +15,7 @@ You need **Python 3.11 or newer** ([python.org](https://www.python.org/downloads
 **Windows:** double-click `start.bat`.
 **Mac / Linux:** `./start.sh`
 
-The first run installs what it needs, fills a local database with **made-up demo projects**, and opens http://127.0.0.1:8800. Pick a demo account on the sign-in page to see AjaxOS as that role (password for all: `AjaxOS2026!`):
+The first run installs what it needs, fills a local database with **made-up demo projects**, and opens http://127.0.0.1:8800. (On Windows the Python environment and database live in `%LOCALAPPDATA%\AjaxOS`, so a copy of this folder on a OneDrive-synced desktop is fine. Delete `%LOCALAPPDATA%\AjaxOS\ajaxos.db` to reset the demo.) Pick a demo account on the sign-in page to see AjaxOS as that role (password for all: `AjaxOS2026!`):
 
 | Role | Demo person | Lands on |
 |---|---|---|
