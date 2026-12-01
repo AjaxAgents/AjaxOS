@@ -66,14 +66,14 @@ export function buildShell(root) {
   root.innerHTML = '';
   const app = el(html`<div class="app ${getPref('rail:collapsed', false) ? 'rail-collapsed' : ''}">
     <header class="topbar">
-      <a class="brand" href="#/portfolio" aria-label="AjaxOS home"><img src="/static/img/ajax-logo-white.png" alt="Ajax"><span class="os">OS</span></a>
+      <a class="brand" href="#/portfolio" aria-label="AjaxOS home"><img src="static/img/ajax-logo-white.png" alt="Ajax"><span class="os">OS</span></a>
       <button class="tb-btn tb-fixed" data-tb="company" aria-haspopup="menu"><span class="tb-label"><small>Company</small><span>Ajax Building Co.</span></span>${raw(icon('chevron-down', 15))}</button>
       <div class="tb-sep"></div>
       <button class="tb-btn" data-tb="project" aria-haspopup="menu"><span class="tb-label"><small>Project</small><span data-slot="project">Select a project</span></span>${raw(icon('chevron-down', 15))}</button>
       <div class="tb-sep"></div>
       <button class="tb-btn tb-fixed" data-tb="tools" aria-haspopup="menu"><span class="tb-label"><small>Tool</small><span data-slot="tool">Portfolio</span></span>${raw(icon('chevron-down', 15))}</button>
       <button class="tb-search" data-tb="search" aria-label="Search everything">${raw(icon('search', 16))}<span>Search projects, items, tools</span><kbd>Ctrl K</kbd></button>
-      ${state.app.demo_mode ? html`<button class="demo-flag" data-tb="demo">Demo data</button>` : ''}
+      ${window.AjaxOSPreview ? html`<button class="demo-flag" data-tb="demo">Browser preview</button>` : state.app.demo_mode ? html`<button class="demo-flag" data-tb="demo">Demo data</button>` : ''}
       <button class="tb-btn tb-icon" data-tb="help" aria-label="Help" data-tip="Help" data-tip-pos="below">${raw(icon('circle-help', 19))}</button>
       <button class="tb-btn tb-icon" data-tb="notes" aria-label="Notifications">${raw(icon('bell', 19))}<span class="badge hidden" data-slot="badge"></span></button>
       <button class="tb-btn" data-tb="me" aria-label="Your account" style="padding:0 4px 0 6px"><span class="avatar">${state.user.initials}</span>${raw(icon('chevron-down', 14))}</button>
@@ -257,11 +257,29 @@ function userMenu(anchor) {
     { label: 'Reset pinned tools', icon: 'rotate-ccw', onClick: () => setPref('rail:pins', DEFAULT_PINS[state.user.role] || DEFAULT_PINS.viewer) },
     { label: 'Profile & notifications', icon: 'settings', onClick: () => underConstruction('Profile & notification settings') },
     { sep: true },
-    { label: 'Sign out', icon: 'log-out', onClick: async () => { await api.post('/api/auth/logout'); location.hash = '#/login'; location.reload(); } },
+    ...(window.AjaxOSPreview ? [{ label: 'Reset demo data', icon: 'rotate-ccw', onClick: resetPreview }] : []),
+    { label: 'Sign out', icon: 'log-out', onClick: async () => { await api.post('/api/auth/logout'); window.dispatchEvent(new CustomEvent('ajaxos:signed-out')); } },
   ], { align: 'right' });
 }
 
+/** Browser preview only: wipe this browser's copy of the demo database and start over. */
+async function resetPreview() {
+  const { confirmDialog } = await import('../ui/overlay.js');
+  if (await confirmDialog({ title: 'Reset demo data?', message: 'Every change you made in this browser preview is deleted and the demo projects are rebuilt.', confirm: 'Reset', danger: true })) {
+    window.AjaxOSPreview.reset();
+  }
+}
+
 function demoInfo() {
+  if (window.AjaxOSPreview) {
+    openModal({
+      title: 'This is the browser preview',
+      body: html`<p style="margin-bottom:10px">AjaxOS is running entirely inside this browser tab: the same Python code as the real server, with made-up demo projects. Nothing is installed and nothing is sent anywhere.</p>
+        <p class="muted">${window.AjaxOSPreview.persistent ? 'Your changes are saved in this browser only. Other people opening the link get their own copy.' : "This browser won't let the page save, so changes reset when you reload."}</p>`,
+      actions: [{ label: 'Reset demo data', kind: 'ghost', onClick: () => { resetPreview(); } }, { label: 'Got it', kind: 'primary' }],
+    });
+    return;
+  }
   const modes = state.app.connectors;
   openModal({
     title: 'You are looking at demo data',

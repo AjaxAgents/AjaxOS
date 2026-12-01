@@ -16,7 +16,7 @@ export async function render(root, onSignedIn) {
   const initials = (n) => n.split(' ').map((x) => x[0]).join('');
   mount(root, html`<div class="login">
     <section class="login-art" aria-hidden="true">
-      <img src="/static/img/ajax-logo-white.png" alt="">
+      <img src="static/img/ajax-logo-white.png" alt="">
       <div class="dims">Ajax Building Company<br>An STO Building Group company</div>
       <h1>Every project.<br>One screen.</h1>
       <p>Schedule, submittals, RFIs, field logs and job cost - pulled together, cross-checked, and ready when you are.</p>

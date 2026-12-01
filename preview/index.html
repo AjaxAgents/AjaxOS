@@ -1,0 +1,50 @@
+<!doctype html>
+<!--
+  AjaxOS browser preview - the whole app running inside this page (no server, nothing to install).
+  ELI5: shows a loading screen while boot.js starts Python in the browser, then the normal
+  AjaxOS website takes over. Built by scripts/build_preview.py; don't edit the copy in build/.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AjaxOS</title>
+  <link rel="icon" href="static/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="static/css/tokens.css">
+  <link rel="stylesheet" href="static/css/base.css">
+  <link rel="stylesheet" href="static/css/shell.css">
+  <link rel="stylesheet" href="static/css/components.css">
+  <link rel="stylesheet" href="static/css/views.css">
+  <script src="static/js/theme-boot.js"></script>
+  <style>
+    /* The loading screen: the same drafting-grid navy as the sign-in page. */
+    #boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; color: #EAF0FA; background-color: #0C1A3A;
+      background-image: linear-gradient(rgba(127,158,224,.10) 1px, transparent 1px), linear-gradient(90deg, rgba(127,158,224,.10) 1px, transparent 1px),
+        linear-gradient(rgba(127,158,224,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(127,158,224,.05) 1px, transparent 1px);
+      background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px; font-family: "Inter", "Segoe UI", system-ui, sans-serif; }
+    #boot .card { width: min(460px, 88vw); display: flex; flex-direction: column; gap: 16px; }
+    #boot img { height: 40px; width: auto; align-self: flex-start; }
+    #boot h1 { color: #fff; font: 700 34px/1.05 "Barlow Semi Condensed", "Arial Narrow", sans-serif; margin: 0; }
+    #boot p { margin: 0; color: #97A6C4; font-size: 14px; line-height: 1.5; }
+    #boot-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; }
+    #boot-bar > span { display: block; height: 100%; width: 2%; background: #7F9EE0; border-radius: 3px; transition: width .25s ease; }
+    #boot .row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: #C9D4EA; font-variant-numeric: tabular-nums; }
+    #boot.failed #boot-bar > span { background: #F06A6A; width: 100% !important; }
+    #boot-help { color: #C9D4EA; font-size: 13px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div id="boot" role="status" aria-live="polite">
+    <div class="card">
+      <img src="static/img/ajax-logo-white.png" alt="Ajax">
+      <h1>Starting AjaxOS</h1>
+      <p>This preview runs entirely in your browser. Nothing is installed and nothing leaves this page.</p>
+      <div id="boot-bar"><span></span></div>
+      <div class="row"><span id="boot-step">Getting ready…</span><span id="boot-bytes"></span></div>
+      <div id="boot-help" hidden>If this keeps failing, your network may block the download. The full AjaxOS server (see the README) doesn't need it.</div>
+    </div>
+  </div>
+  <div id="root"></div>
+  <script type="module" src="boot.js"></script>
+</body>
+</html>

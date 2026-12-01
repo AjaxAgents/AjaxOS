@@ -11,6 +11,9 @@ export class ApiError extends Error {
 }
 
 async function request(method, path, body) {
+  // In the browser preview build there is no server: the AjaxOS Python code runs inside this
+  // page (see preview/boot.js), and requests are handed to it directly instead of over the network.
+  if (window.AjaxOSPreview) return previewRequest(method, path, body);
   const opts = { method, headers: { 'X-AjaxOS': '1' }, credentials: 'same-origin' };
   if (body !== undefined) {
     opts.headers['Content-Type'] = 'application/json';
@@ -28,6 +31,18 @@ async function request(method, path, body) {
   const data = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text();
   if (!res.ok) {
     const detail = typeof data === 'object' ? data.detail : data;
+    const msg = Array.isArray(detail) ? detail.map((d) => d.msg).join('; ') : detail || `Request failed (${res.status})`;
+    throw new ApiError(msg, res.status);
+  }
+  return data;
+}
+
+async function previewRequest(method, path, body) {
+  const res = await window.AjaxOSPreview.request(method, path, body === undefined ? null : JSON.stringify(body));
+  if (res.status === 401 && !path.startsWith('/api/auth/')) window.dispatchEvent(new CustomEvent('ajaxos:signed-out'));
+  const data = res.json ? JSON.parse(res.body || 'null') : res.body;
+  if (res.status >= 400) {
+    const detail = data && typeof data === 'object' ? data.detail : data;
     const msg = Array.isArray(detail) ? detail.map((d) => d.msg).join('; ') : detail || `Request failed (${res.status})`;
     throw new ApiError(msg, res.status);
   }

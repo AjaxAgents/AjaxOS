@@ -15,7 +15,7 @@ import { projectLink } from '../core/router.js';
 import { getPref, setPref } from '../core/store.js';
 import { pageHead } from '../shell/page.js';
 import { icon } from '../ui/icons.js';
-import { toast } from '../ui/overlay.js';
+import { printPage, toast } from '../ui/overlay.js';
 
 export async function render(ctx) {
   const pid = ctx.project.id;
@@ -76,7 +76,7 @@ export async function render(ctx) {
   page.addEventListener('click', (e) => {
     const w = e.target.closest('[data-weeks]');
     if (w) { weeks = Number(w.dataset.weeks); setPref('lookahead:weeks', weeks); page.querySelectorAll('[data-weeks]').forEach((b) => b.setAttribute('aria-pressed', b === w)); draw(); }
-    if (e.target.closest('[data-act=print]')) window.print();
+    if (e.target.closest('[data-act=print]')) printPage();
   });
   page.querySelector('[data-act=group]').addEventListener('change', (e) => { groupBy = e.target.value; setPref('lookahead:group', groupBy); draw(); });
   page.addEventListener('change', async (e) => {

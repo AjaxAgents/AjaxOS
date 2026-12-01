@@ -18,7 +18,7 @@ import { pageHead } from '../shell/page.js';
 import { sourceLabel } from '../shell/shell.js';
 import { barChart, lineChart, segmentBar } from '../ui/charts.js';
 import { icon } from '../ui/icons.js';
-import { toast } from '../ui/overlay.js';
+import { printPage, toast } from '../ui/overlay.js';
 
 const TONE = { 'On track': 'ok', 'At risk': 'warn', Behind: 'crit' };
 
@@ -55,7 +55,7 @@ export async function render(ctx) {
     mount(page.querySelector('[data-slot=sheet]'), html`<article class="sheet">
       ${viewing ? html`<div class="callout" style="margin-bottom:18px">${raw(icon('lock', 17))}<div class="small"><b>Frozen snapshot: ${viewing.title}.</b> Saved by ${viewing.created_by}. These numbers will not change.</div></div>` : ''}
       <header class="rp-head">
-        <img src="/static/img/ajax-logo-blue.png" alt="Ajax Building Company" class="rp-logo">
+        <img src="static/img/ajax-logo-blue.png" alt="Ajax Building Company" class="rp-logo">
         <div class="grow"><div class="muted small">Project Status Report</div><h1>${r.project.number} ${r.project.name}</h1>
           <div class="muted small">${r.project.city}, ${r.project.state}<span class="sep"></span>${r.project.client}<span class="sep"></span>As of ${dateLong(r.as_of)}</div></div>
         <div class="rp-health ${TONE[r.health.status]}"><small>Overall</small><b>${r.health.status}</b></div>
@@ -131,7 +131,7 @@ export async function render(ctx) {
 
   page.addEventListener('click', async (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act;
-    if (act === 'print') window.print();
+    if (act === 'print') printPage();
     if (act === 'refresh') { report = await api.get(`/api/projects/${pid}/status-report`); viewing = null; drawSheet(); drawSnaps(); toast('Report rebuilt from the latest data', 'ok'); }
     if (act === 'snap') {
       const snap = await api.post(`/api/projects/${pid}/status-report/snapshots`, { kind: 'on_demand' });
