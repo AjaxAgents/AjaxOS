@@ -1,0 +1,92 @@
+"""Settings: every knob AjaxOS reads from the outside world lives here.
+
+ELI5: Instead of sprinkling passwords, file paths and on/off switches all over the
+code, we read them once, here, from "environment variables" (named values the
+computer hands to a program when it starts). A `.env` file next to the code can
+hold them during development. Nothing secret is ever written into the code itself.
+
+To see every setting with a short explanation, read `.env.example` in the repo root.
+"""
+from __future__ import annotations
+
+import os
+import secrets
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# The folder that holds this file (ajaxos/) and the repository root above it.
+PACKAGE_DIR = Path(__file__).resolve().parent
+REPO_DIR = PACKAGE_DIR.parent
+
+
+def _load_dotenv() -> None:
+    """Read KEY=value lines from a `.env` file into the environment, if one exists.
+
+    ELI5: this is a tiny home-made version of the popular `python-dotenv` package so we
+    need one fewer dependency. Values already set in the real environment win.
+    """
+    env_file = REPO_DIR / ".env"
+    if not env_file.exists():
+        return
+    for raw in env_file.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_dotenv()
+
+
+def _flag(name: str, default: bool) -> bool:
+    """Read an on/off setting. "1", "true", "yes" and "on" all mean on."""
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass(frozen=True)
+class Settings:
+    # Where the database lives. SQLite (a single file) is the default so anyone can
+    # run AjaxOS on a laptop; point this at Postgres/Azure SQL for production.
+    database_url: str = field(
+        default_factory=lambda: os.environ.get(
+            "AJAXOS_DATABASE_URL", f"sqlite:///{(REPO_DIR / 'data' / 'ajaxos.db').as_posix()}"
+        )
+    )
+    # Secret used to sign login cookies. If none is configured we invent one each
+    # start-up, which simply means everyone has to sign in again after a restart.
+    secret_key: str = field(default_factory=lambda: os.environ.get("AJAXOS_SECRET_KEY") or secrets.token_urlsafe(32))
+    # Demo mode fills the database with made-up projects so the site can be shown
+    # without any real Procore / P6 / CMiC connection. Turn it off in production.
+    demo_mode: bool = field(default_factory=lambda: _flag("AJAXOS_DEMO_MODE", True))
+    # Address and port the web server listens on.
+    host: str = field(default_factory=lambda: os.environ.get("AJAXOS_HOST", "127.0.0.1"))
+    port: int = field(default_factory=lambda: int(os.environ.get("AJAXOS_PORT", "8800")))
+    # How long a login lasts before you are asked to sign in again (hours).
+    session_hours: int = field(default_factory=lambda: int(os.environ.get("AJAXOS_SESSION_HOURS", "12")))
+    # Mark cookies "secure" (HTTPS only). Must be on when deployed behind HTTPS.
+    secure_cookies: bool = field(default_factory=lambda: _flag("AJAXOS_SECURE_COOKIES", False))
+
+    # ---- Connector credentials. Blank means "not connected"; the app then uses demo data. ----
+    procore_client_id: str = field(default_factory=lambda: os.environ.get("PROCORE_CLIENT_ID", ""))
+    procore_client_secret: str = field(default_factory=lambda: os.environ.get("PROCORE_CLIENT_SECRET", ""))
+    procore_company_id: str = field(default_factory=lambda: os.environ.get("PROCORE_COMPANY_ID", ""))
+    procore_base_url: str = field(default_factory=lambda: os.environ.get("PROCORE_BASE_URL", "https://api.procore.com"))
+
+    p6_base_url: str = field(default_factory=lambda: os.environ.get("P6_BASE_URL", ""))
+    p6_username: str = field(default_factory=lambda: os.environ.get("P6_USERNAME", ""))
+    p6_password: str = field(default_factory=lambda: os.environ.get("P6_PASSWORD", ""))
+
+    outbuild_base_url: str = field(default_factory=lambda: os.environ.get("OUTBUILD_BASE_URL", ""))
+    outbuild_api_key: str = field(default_factory=lambda: os.environ.get("OUTBUILD_API_KEY", ""))
+
+    cmic_base_url: str = field(default_factory=lambda: os.environ.get("CMIC_BASE_URL", ""))
+    cmic_username: str = field(default_factory=lambda: os.environ.get("CMIC_USERNAME", ""))
+    cmic_password: str = field(default_factory=lambda: os.environ.get("CMIC_PASSWORD", ""))
+
+
+# One shared, read-only copy of the settings for the whole program.
+settings = Settings()

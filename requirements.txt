@@ -1,0 +1,5 @@
+# AjaxOS server dependencies (Python 3.11+). Kept short on purpose.
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlmodel>=0.0.50        # needs the timezone-aware datetime handling in recent versions
+httpx>=0.27             # connector HTTP calls (Procore, P6)

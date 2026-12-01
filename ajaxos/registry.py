@@ -1,0 +1,169 @@
+"""The tool registry: the one list of every tool AjaxOS has (or will have), and who may use it.
+
+ELI5: Think of this file as the building directory in a lobby. It lists every room
+(tool), which floor it is on (category), whether it is open yet ("live") or still
+behind hazard tape ("construction"), which outside system feeds it, and which
+badge (role) opens its door. The website's menus are drawn from this list, and
+the server checks this same list before answering any request - so the menu and
+the locks can never disagree.
+
+To open a new tool: build its page + API, then flip its `status` to "live" here.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+
+# Permission levels, weakest to strongest. "write" includes "read", "admin" includes both.
+LEVELS = ("none", "read", "write", "admin")
+
+ROLES: dict[str, dict[str, str]] = {
+    "admin": {"label": "Administrator", "blurb": "Everything, everywhere, including integrations and users."},
+    "executive": {"label": "Executive", "blurb": "Portfolio, financials and reports across every project."},
+    "project_manager": {"label": "Project Manager", "blurb": "Submittals, RFIs, change orders and the project record."},
+    "superintendent": {"label": "Superintendent", "blurb": "Daily logs, deliveries, inspections and the look-ahead."},
+    "scheduler": {"label": "Scheduler", "blurb": "The CPM schedule, look-aheads and schedule health."},
+    "viewer": {"label": "Viewer", "blurb": "Read-only access to project tools."},
+}
+
+
+@dataclass(frozen=True)
+class Tool:
+    id: str  # stable key used in URLs and permissions, e.g. "submittals"
+    name: str  # what people see
+    category: str  # the group it sits in on the Tools menu
+    icon: str  # icon name (see static/js/ui/icons.js)
+    scope: str = "project"  # "project" tools need a project; "company" tools span all projects
+    status: str = "construction"  # "live" or "construction"
+    source: str = "ajaxos"  # where its data comes from: procore, p6, outbuild, cmic, ajaxos
+    blurb: str = ""  # one line for the Tools menu and the Under Construction popup
+    # Permission per role. Roles not listed get the tool's `default` level.
+    access: dict[str, str] = field(default_factory=dict)
+    default: str = "read"
+
+
+# Shorthands so the table below stays readable.
+ALL_READ = {}
+PM_WRITE = {"project_manager": "write"}
+FIELD_WRITE = {"superintendent": "write", "project_manager": "write"}
+MONEY = {"executive": "read", "project_manager": "read", "superintendent": "none", "scheduler": "none", "viewer": "none"}
+
+TOOLS: list[Tool] = [
+    # ---- Company level -------------------------------------------------------------------
+    Tool("portfolio", "Portfolio", "Company", "layout-grid", scope="company", status="live", source="ajaxos",
+         blurb="Every project's health at a glance."),
+    Tool("company_reports", "Company Reports", "Company", "file-chart-column", scope="company", status="construction",
+         blurb="Cross-project reporting and exports."),
+    Tool("underbilling", "Underbilling", "Company", "scale", scope="company", status="live", source="cmic",
+         blurb="Month-end underbilling schedule with every formula shown (BGI rules).",
+         access={"executive": "read", "project_manager": "read", "superintendent": "none", "scheduler": "none", "viewer": "none"}),
+    Tool("company_directory", "Company Directory", "Company", "contact", scope="company", status="live", source="procore",
+         blurb="Every subcontractor, supplier and design firm."),
+    Tool("ahj_directory", "AHJ Portals", "Company", "landmark", scope="company", status="live", source="ajaxos",
+         blurb="Building departments and their inspection-scheduling portals."),
+    Tool("integrations", "Integrations", "Admin", "plug", scope="company", status="live", source="ajaxos",
+         blurb="Connections to Procore, P6, Outbuild and CMiC.", access={"admin": "admin"}, default="none"),
+    Tool("users", "Users & Permissions", "Admin", "shield-check", scope="company", status="live", source="ajaxos",
+         blurb="Who can see and change what.", access={"admin": "admin"}, default="none"),
+
+    # ---- Project: core --------------------------------------------------------------------
+    Tool("home", "Project Home", "Core Tools", "house", status="live", blurb="Your customizable project dashboard."),
+    Tool("directory", "Directory", "Core Tools", "users", status="live", source="procore", blurb="The project team and companies."),
+    Tool("documents", "Documents", "Core Tools", "folder-open", source="procore", blurb="Project files and folders."),
+    Tool("drawings", "Drawings", "Core Tools", "layers", source="procore", blurb="Current drawing set with revisions and markups."),
+    Tool("specifications", "Specifications", "Core Tools", "book-open", source="procore", blurb="The project manual by section."),
+    Tool("photos", "Photos", "Core Tools", "camera", source="procore", blurb="Site photos by date and location."),
+    Tool("tasks", "Tasks", "Core Tools", "list-checks", blurb="Personal and team to-dos."),
+    Tool("emails", "Emails", "Core Tools", "mail", source="procore", blurb="Project correspondence log."),
+
+    # ---- Project: project management -----------------------------------------------------
+    Tool("submittals", "Submittals", "Project Management", "file-check", status="live", source="procore",
+         blurb="Submittal register tied to the install dates in the schedule.", access=PM_WRITE),
+    Tool("rfis", "RFIs", "Project Management", "message-circle-question", status="live", source="procore",
+         blurb="Questions to the design team, with cost and schedule impact.", access=FIELD_WRITE),
+    Tool("meetings", "Meetings", "Project Management", "calendar-clock", source="procore", blurb="Agendas, minutes and action items."),
+    Tool("punch_list", "Punch List", "Project Management", "list-todo", source="procore", blurb="Deficiencies to close before turnover."),
+    Tool("observations", "Observations", "Project Management", "eye", source="procore", blurb="Quality and safety observations."),
+    Tool("transmittals", "Transmittals", "Project Management", "send", source="procore", blurb="Formal document transmittals."),
+    Tool("submittal_review", "Submittal Pre-Review", "Project Management", "scan-search", source="ajaxos",
+         blurb="Ajax Submittal Manager: first-pass spec compliance review with Bluebeam markups.", access=PM_WRITE),
+
+    # ---- Project: field ------------------------------------------------------------------
+    Tool("daily_log", "Daily Log", "Field", "notebook-pen", status="live", source="procore",
+         blurb="Weather, manpower, notes, deliveries and inspections for each day.", access=FIELD_WRITE),
+    Tool("deliveries", "Deliveries", "Field", "truck", status="live", source="ajaxos",
+         blurb="Gate and laydown booking with the Granted delivery rules.", access=FIELD_WRITE),
+    Tool("inspections", "Inspections", "Field", "clipboard-check", status="live", source="ajaxos",
+         blurb="AHJ inspection requests and results, with portal links.", access=FIELD_WRITE),
+    Tool("safety", "Safety & Incidents", "Field", "hard-hat", source="procore", blurb="Incidents, near misses and toolbox talks."),
+    Tool("timesheets", "Timesheets", "Field", "timer", source="procore", blurb="Crew hours by cost code."),
+    Tool("equipment", "Equipment", "Field", "forklift", source="procore", blurb="Equipment on site and its hours."),
+
+    # ---- Project: scheduling ---------------------------------------------------------------
+    Tool("schedule", "Schedule", "Scheduling", "chart-gantt", status="live", source="p6",
+         blurb="Fast Gantt view of the P6 / Outbuild schedule with CPM float.", access={"scheduler": "write"}),
+    Tool("lookahead", "Look-Ahead", "Scheduling", "calendar-range", status="live", source="p6",
+         blurb="3- and 6-week look-aheads built from the live schedule.", access={"scheduler": "write", "superintendent": "write"}),
+    Tool("schedule_health", "Schedule Health", "Scheduling", "activity", source="p6",
+         blurb="DCMA 14-point checks on every schedule update."),
+
+    # ---- Project: financials ---------------------------------------------------------------
+    Tool("budget", "Budget", "Financials", "wallet", status="live", source="cmic",
+         blurb="Cost codes: budget, committed, cost to date and forecast.", access=MONEY, default="read"),
+    Tool("change_orders", "Change Orders", "Financials", "file-diff", status="live", source="cmic",
+         blurb="Owner change orders with money and days.",
+         access={**MONEY, "project_manager": "write"}),
+    Tool("billing", "Billing & Cash", "Financials", "landmark", status="live", source="cmic",
+         blurb="Billed vs. earned, underbilling and cash position by month.", access=MONEY),
+    Tool("commitments", "Commitments", "Financials", "handshake", source="cmic", blurb="Subcontracts and purchase orders.", access=MONEY),
+    Tool("invoicing", "Invoicing", "Financials", "receipt", source="cmic", blurb="Pay applications in and out.", access=MONEY),
+
+    # ---- Project: reporting ----------------------------------------------------------------
+    Tool("status_report", "Status Report", "Reporting", "file-text", status="live", source="ajaxos",
+         blurb="One validated report from every system: on demand or monthly.",
+         access={"executive": "write", "project_manager": "write"}),
+]
+
+TOOLS_BY_ID: dict[str, Tool] = {t.id: t for t in TOOLS}
+
+# The order categories appear in on the Tools menu.
+CATEGORY_ORDER = ["Core Tools", "Project Management", "Field", "Scheduling", "Financials", "Reporting", "Company", "Admin"]
+
+
+def permission(role: str, tool_id: str) -> str:
+    """How much a role may do in a tool: "none", "read", "write" or "admin".
+
+    Admins can do everything. Everyone else gets what the tool's `access` table says,
+    or the tool's `default` if their role is not mentioned.
+    """
+    if role == "admin":
+        return "admin"
+    tool = TOOLS_BY_ID.get(tool_id)
+    if tool is None:
+        return "none"
+    return tool.access.get(role, tool.default)
+
+
+def allows(role: str, tool_id: str, needed: str = "read") -> bool:
+    """True when `role` has at least `needed` level in `tool_id`."""
+    return LEVELS.index(permission(role, tool_id)) >= LEVELS.index(needed)
+
+
+def tools_for(role: str) -> list[dict]:
+    """Every tool, each tagged with what this role may do in it (the frontend greys out 'none')."""
+    out = []
+    for t in TOOLS:
+        d = asdict(t)
+        d.pop("access")
+        d.pop("default")
+        d["permission"] = permission(role, t.id)
+        out.append(d)
+    return out
+
+
+def permission_matrix() -> dict:
+    """Role x tool grid for the Users & Permissions page."""
+    return {
+        "roles": [{"id": r, **meta} for r, meta in ROLES.items()],
+        "tools": [{"id": t.id, "name": t.name, "category": t.category, "status": t.status} for t in TOOLS],
+        "grid": {r: {t.id: permission(r, t.id) for t in TOOLS} for r in ROLES},
+    }
