@@ -89,7 +89,9 @@ anyone who knows a little HTML and JavaScript, and means a change is one save an
 - **Server** (`python -m ajaxos`, or the `Dockerfile`): FastAPI on uvicorn, SQLite or Postgres.
 - **Browser preview** (`scripts/build_preview.py`): the identical Python package runs in the browser on
   Pyodide. `static/js/core/api.js` sees `window.AjaxOSPreview` and hands each request to `preview/bridge.py`,
-  which calls the ASGI app directly. The database is SQLite in the browser's storage. See docs/DEPLOY.md.
+  which calls the ASGI app directly. The database is SQLite in the browser's storage. Pyodide and the
+  Python libraries ship with the page (stored unpacked, re-zipped in memory by `preview/boot.js`), so it
+  downloads nothing from other sites. See docs/DEPLOY.md.
 
 ## Data freshness (planned)
 
