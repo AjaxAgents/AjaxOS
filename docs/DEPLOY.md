@@ -8,14 +8,20 @@ The whole app - the same Python code - runs inside the browser using Pyodide (Py
 to WebAssembly). Demo data only; each person's changes are kept in their own browser.
 
 ```bash
-python scripts/build_preview.py              # -> build/preview/  (Python loads from the Pyodide CDN)
-python scripts/build_preview.py --self-contained   # carries its own copy of Python (~18 MB) for hosts where the CDN is blocked
+python scripts/build_preview.py         # -> build/preview/ (~38 MB, carries its own copy of Python)
+python scripts/build_preview.py --cdn   # ~1 MB; loads Python from cdn.jsdelivr.net instead
 ```
 
 Put `build/preview/` on any static host (a claude.ai artifact, SharePoint, Azure Static Web Apps, an S3
-bucket) and open `index.html`. How it works: `preview/boot.js` starts Pyodide, loads FastAPI/SQLAlchemy/
-Pydantic, writes the AjaxOS code into it and hands every API call to `preview/bridge.py`, which feeds it
-straight into the FastAPI app (no network). Differences from the server: no threads (FastAPI's
+bucket) and open `index.html`. The default build downloads nothing from other sites, because many hosts
+(claude.ai artifacts included) forbid it. Those hosts often refuse .zip/.whl files too, so the build
+stores Python's archives unpacked (text as JSON, compiled parts as .wasm) and `boot.js` zips them back
+together in memory. Use `--cdn` only where the page may download from the Pyodide CDN.
+
+How it works: `preview/boot.js` starts Pyodide, loads FastAPI/SQLAlchemy/Pydantic, writes the AjaxOS
+code into it and hands every API call to `preview/bridge.py`, which feeds it straight into the FastAPI
+app (no network). If a download is refused or missing, the loading screen names the file instead of
+waiting. Differences from the server: no threads (FastAPI's
 thread pool runs inline), password hashing uses a small pure-Python PBKDF2 (the browser build has
 no OpenSSL; demo accounts only), printing and connectors are unavailable.
 

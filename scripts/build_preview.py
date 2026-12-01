@@ -10,11 +10,17 @@ browser can run it by itself:
 Put that folder on ANY static web host (a claude.ai artifact, SharePoint, an S3 bucket, GitHub
 Pages...) and open index.html. No server-side code runs.
 
-Python itself (Pyodide) and its libraries (FastAPI, Pydantic, SQLAlchemy...) load from the
-official Pyodide CDN by default. Hosts that can serve .zip/.whl files can carry their own copy
-instead: add --self-contained (useful where the CDN is blocked).
+Python itself (Pyodide) and its libraries (FastAPI, Pydantic, SQLAlchemy...) are bundled in
+pyodide/, so the page needs nothing from the internet. Some hosts (claude.ai artifacts among
+them) won't serve .zip/.whl archives, so every archive is stored UNPACKED: its text files
+(Python source) in one .json file and its compiled parts as .wasm files. boot.js puts each
+archive back together in the browser before handing it to Pyodide.
+  pyodide/unpacked/<archive>.json   {"text": {path: source}, "wasm": {path: "<file>.wasm"}}
 
-Usage:  python scripts/build_preview.py [--self-contained]
+--cdn makes a much smaller folder that loads Python from the official Pyodide CDN instead -
+only for hosts whose security policy lets a page download from cdn.jsdelivr.net.
+
+Usage:  python scripts/build_preview.py [--cdn]
 Needs internet access to cdn.jsdelivr.net and pypi.org (downloads are cached in build/cache).
 """
 from __future__ import annotations
@@ -77,17 +83,37 @@ def app_files(sqlmodel_whl: Path) -> dict[str, str]:
     return files
 
 
-def build(out: Path, cache: Path, self_contained: bool) -> None:
+def unpack_archive(archive: Path, dest: Path) -> tuple[str, int]:
+    """Store one .zip/.whl as {text files -> one JSON} + {wasm files -> .wasm files}. Returns (json name, bytes)."""
+    text: dict[str, str] = {}
+    wasm: dict[str, str] = {}
+    written = 0
+    with zipfile.ZipFile(archive) as z:
+        for info in z.infolist():
+            if info.is_dir() or info.filename.endswith(".pyi"):  # type stubs aren't needed to run
+                continue
+            data = z.read(info)
+            if data[:4] == b"\0asm":  # a compiled WebAssembly module (".so" built for the browser)
+                name = f"{archive.name}.{len(wasm)}.wasm"
+                (dest / name).write_bytes(data)
+                wasm[info.filename] = f"unpacked/{name}"
+                written += len(data)
+            else:
+                text[info.filename] = data.decode("utf-8")  # raises if a new package ships other binaries
+    body = json.dumps({"text": text, "wasm": wasm}, ensure_ascii=False).encode("utf-8")
+    (dest / f"{archive.name}.json").write_bytes(body)
+    return f"unpacked/{archive.name}.json", written + len(body)
+
+
+def build(out: Path, cache: Path, use_cdn: bool) -> None:
     print(f"Building the AjaxOS browser preview into {out}")
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
 
-    # Python for the browser: always downloaded (to check it and to know its size for the
-    # progress bar); copied into the output only with --self-contained.
-    sizes = 0
+    # Python for the browser, and the libraries AjaxOS needs (checked against Pyodide's own checksums).
     for f in CORE_FILES:
-        sizes += fetch(CDN + f, cache / f).stat().st_size
+        fetch(CDN + f, cache / f)
     lock = json.loads((cache / "pyodide-lock.json").read_text())
     packages = resolve(lock, TOP_PACKAGES)
     wheels = []
@@ -96,34 +122,52 @@ def build(out: Path, cache: Path, self_contained: bool) -> None:
         wheel = fetch(CDN + info["file_name"], cache / info["file_name"])
         if hashlib.sha256(wheel.read_bytes()).hexdigest() != info["sha256"]:
             raise SystemExit(f"Checksum mismatch for {info['file_name']} - delete build/cache and retry.")
-        sizes += wheel.stat().st_size
         wheels.append(wheel)
-    if self_contained:
-        (out / "pyodide").mkdir()
-        for f in [*(cache / c for c in CORE_FILES), *wheels]:
-            shutil.copyfile(f, out / "pyodide" / f.name)
+
+    total = 0
+    archives: dict[str, str] = {}
+    if use_cdn:
+        total = sum((cache / f).stat().st_size for f in CORE_FILES) + sum(w.stat().st_size for w in wheels)
+    else:
+        py_dir = out / "pyodide"
+        (py_dir / "unpacked").mkdir(parents=True)
+        for f in CORE_FILES:
+            if f.endswith(".zip"):
+                continue
+            shutil.copyfile(cache / f, py_dir / f)
+            if f not in ("pyodide.js", "pyodide.asm.mjs"):  # loaded as scripts, not counted by the progress bar
+                total += (py_dir / f).stat().st_size
+        for archive in [cache / "python_stdlib.zip", *wheels]:
+            name, size = unpack_archive(archive, py_dir / "unpacked")
+            archives[archive.name] = name
+            total += size
 
     app = json.dumps({"files": app_files(sqlmodel_wheel(cache))})
     (out / "app.json").write_text(app, encoding="utf-8")
-    sizes += len(app.encode())
+    total += len(app.encode())
 
     # The website itself, unchanged, plus the preview's own page and start-up code.
     shutil.copytree(ROOT / "ajaxos" / "static", out / "static", ignore=shutil.ignore_patterns("index.html"))
     shutil.copyfile(ROOT / "preview" / "index.html", out / "index.html")
     shutil.copyfile(ROOT / "preview" / "boot.js", out / "boot.js")
+    # A fingerprint of Python's files: the browser keeps its saved copy until this changes.
+    digest = hashlib.sha256()
+    for f in sorted(p for p in (out / "pyodide").rglob("*") if p.is_file()) if not use_cdn else []:
+        digest.update(f.name.encode() + hashlib.sha256(f.read_bytes()).digest())
     (out / "manifest.json").write_text(json.dumps({
-        "pyodide": PYODIDE_VERSION, "pyodide_base": "pyodide/" if self_contained else CDN,
-        "packages": packages, "total_bytes": sizes,
+        "pyodide": PYODIDE_VERSION, "pyodide_base": CDN if use_cdn else "pyodide/",
+        "build": digest.hexdigest()[:12] if not use_cdn else "",
+        "packages": packages, "archives": archives, "total_bytes": total,
     }, indent=1))
     files = [p for p in out.rglob("*") if p.is_file()]
     print(f"Done: {len(files)} files, {sum(p.stat().st_size for p in files) / 1048576:.1f} MB "
-          f"({'Python bundled' if self_contained else 'Python from the Pyodide CDN'}). Serve the folder and open index.html.")
+          f"({'Python from the Pyodide CDN' if use_cdn else 'Python bundled, no archives'}). Serve the folder and open index.html.")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=ROOT / "build" / "preview")
     ap.add_argument("--cache", type=Path, default=ROOT / "build" / "cache")
-    ap.add_argument("--self-contained", action="store_true", help="copy Python into the output instead of using the CDN")
+    ap.add_argument("--cdn", action="store_true", help="load Python from the Pyodide CDN instead of bundling it")
     a = ap.parse_args()
-    build(a.out, a.cache, a.self_contained)
+    build(a.out, a.cache, a.cdn)
