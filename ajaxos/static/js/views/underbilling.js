@@ -13,6 +13,7 @@ import { dateLong, html, money, mount, raw } from '../core/dom.js';
 import { projectLink } from '../core/router.js';
 import { pageHead } from '../shell/page.js';
 import { icon } from '../ui/icons.js';
+import { printPage } from '../ui/overlay.js';
 import { showFormulas } from './financials.js';
 
 export async function render(ctx) {
@@ -55,7 +56,7 @@ export async function render(ctx) {
         </aside></div></div>`);
     const page = ctx.main.querySelector('.page');
     page.querySelector('[data-act=period]').addEventListener('change', async (e) => { data = await api.get(`/api/company/underbilling?period=${e.target.value}`); draw(); });
-    page.querySelector('[data-act=print]').addEventListener('click', () => window.print());
+    page.querySelector('[data-act=print]').addEventListener('click', () => printPage());
     page.querySelectorAll('tr[data-job]').forEach((tr) => tr.addEventListener('click', (e) => {
       if (e.target.closest('[data-nodrawer]')) return;
       const job = s.jobs.find((j) => j.job_code === tr.dataset.job);

@@ -10,7 +10,11 @@
 
 ## Try it in two minutes
 
-You need **Python 3.11 or newer** ([python.org](https://www.python.org/downloads/) - tick "Add python.exe to PATH" on Windows).
+**Can't install Python (corporate laptop)?** Use the browser preview: the whole app runs inside a web
+page, nothing to install - see [docs/DEPLOY.md](docs/DEPLOY.md). For the permanent company website, IT can
+run the included `Dockerfile` (Azure App Service with Microsoft sign-in is the recommended setup).
+
+To run it on your own computer you need **Python 3.11 or newer** ([python.org](https://www.python.org/downloads/) - tick "Add python.exe to PATH" on Windows).
 
 **Windows:** double-click `start.bat`.
 **Mac / Linux:** `./start.sh`

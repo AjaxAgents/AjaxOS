@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session
 
@@ -30,6 +30,53 @@ CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
     "font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 )
+SECURITY_HEADERS = [
+    (b"content-security-policy", CSP.encode()),
+    (b"x-content-type-options", b"nosniff"),
+    (b"referrer-policy", b"same-origin"),
+    (b"x-frame-options", b"DENY"),
+]
+
+
+class SecurityMiddleware:
+    """Two safety rules applied to every request.
+
+    ELI5:
+    1. CSRF guard - a change (POST/PUT/PATCH/DELETE) to the API must carry the header
+       "X-AjaxOS: 1". Our own page always sends it; another website can't add custom headers
+       to a request without our permission, so it can't trick your browser into making changes.
+    2. Every response gets security headers (the CSP above, no framing, no sniffing), and API
+       answers are marked "don't cache".
+
+    Written as a plain ASGI middleware (no background threads or task groups) so it behaves
+    the same on a server and in the in-browser preview build.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        path = scope.get("path", "")
+        is_api = path.startswith("/api/")
+        headers = dict(scope.get("headers") or [])
+        if scope["method"] in UNSAFE_METHODS and is_api and headers.get(b"x-ajaxos") != b"1":
+            body = b'{"detail":"Missing request header."}'
+            await send({"type": "http.response.start", "status": 400,
+                        "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()), *SECURITY_HEADERS]})
+            await send({"type": "http.response.body", "body": body})
+            return
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                extra = list(SECURITY_HEADERS)
+                if is_api:
+                    extra.append((b"cache-control", b"no-store"))
+                message = {**message, "headers": [*message.get("headers", []), *extra]}
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
 
 
 @asynccontextmanager
@@ -44,38 +91,26 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-def create_app() -> FastAPI:
+def create_app(serve_website: bool = True) -> FastAPI:
+    """Build the app. `serve_website=False` gives just the API (the browser preview serves the page itself)."""
     app = FastAPI(title="AjaxOS", version=__version__, lifespan=lifespan,
                   docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
-
-    @app.middleware("http")
-    async def security_headers(request: Request, call_next):
-        # CSRF guard: changes must come from our own page, which always sends this header.
-        # Another website can't add custom headers to a request without our permission.
-        if request.method in UNSAFE_METHODS and request.url.path.startswith("/api/") and request.headers.get("x-ajaxos") != "1":
-            return JSONResponse({"detail": "Missing request header."}, status_code=400)
-        response = await call_next(request)
-        response.headers["Content-Security-Policy"] = CSP
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "same-origin"
-        response.headers["X-Frame-Options"] = "DENY"
-        if request.url.path.startswith("/api/"):
-            response.headers["Cache-Control"] = "no-store"
-        return response
+    app.add_middleware(SecurityMiddleware)
 
     for module in (auth, meta, projects, schedule, pm, field, financials, reports, admin):
         app.include_router(module.router)
 
-    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-
-    @app.get("/", include_in_schema=False)
-    def index() -> FileResponse:
-        """The whole website is one page; JavaScript swaps the content as you click around."""
-        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
-
     @app.get("/api/health", include_in_schema=False)
     def health() -> dict:
         return {"ok": True, "version": __version__}
+
+    if serve_website:
+        app.mount("/static", StaticFiles(directory=STATIC_DIR, check_dir=False), name="static")
+
+        @app.get("/", include_in_schema=False)
+        def index() -> FileResponse:
+            """The whole website is one page; JavaScript swaps the content as you click around."""
+            return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
     return app
 

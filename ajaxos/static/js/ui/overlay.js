@@ -132,6 +132,17 @@ export function openDrawer({ title, sub = '', body = '', actions = '', wide = fa
 }
 export const closeDrawer = () => drawerClose?.();
 
+// ---------------------------------------------------------------------------- printing
+
+/** Open the print dialog - or explain why not, where the page is embedded somewhere that blocks it. */
+export function printPage() {
+  if (window.AjaxOSPreview) {
+    toast("Printing isn't available in the browser preview. On the AjaxOS server this opens the print / PDF dialog.", 'warn', 5000);
+    return;
+  }
+  window.print();
+}
+
 // ---------------------------------------------------------------------------- toast
 
 let toastHost = null;

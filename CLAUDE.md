@@ -21,6 +21,10 @@ How it fits together: docs/ARCHITECTURE.md. Look and feel: docs/DESIGN.md. What'
 - `python -m pytest` - all tests. Keep them green.
 - `python scripts/vendor_icons.py <lucide/package/icons>` - regenerate `static/js/ui/icons.js` after adding an icon name.
 - Delete `data/ajaxos.db` for fresh demo data.
+- `python scripts/build_preview.py` - build the in-browser preview (`build/preview/`): the same code running on
+  Pyodide with no server. Keep backend code Pyodide-friendly: no threads, no C-only dependencies, no OpenSSL-only
+  hashlib calls outside `security.py`. `preview/bridge.py` hands API calls straight to the ASGI app.
+- `docker build -t ajaxos .` - the server container IT deploys (see docs/DEPLOY.md).
 
 ## Conventions (do not break)
 - **Comments:** every file opens with an ELI5 summary of what it's for. Comment the *why*. When you change code,
@@ -33,6 +37,8 @@ How it fits together: docs/ARCHITECTURE.md. Look and feel: docs/DESIGN.md. What'
 - **Money is role-gated.** Roles without Budget access never receive job-cost figures (see `api/reports.py:redact`
   and `api/projects.py:project_card`). Add new money fields to those redactions.
 - **CSRF:** mutating requests must send `X-AjaxOS: 1` (the frontend `api.js` does this). Don't remove the check.
+  Middleware is plain ASGI (`main.py:SecurityMiddleware`), not `@app.middleware`, so it also runs in the browser preview.
+- **Asset paths are relative** (`static/...`, not `/static/...`) so the same files work on the server and in the preview.
 - **Frontend safety:** build HTML only with the `html` tagged template (auto-escapes). Use `raw()` only for markup
   you wrote (icons). No inline `onclick=` (the CSP blocks it). No third-party scripts or fonts from a CDN.
 - **Listeners:** a view attaches listeners to its own `.page` element (re-created each render), never to `#main`.

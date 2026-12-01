@@ -84,6 +84,13 @@ anyone who knows a little HTML and JavaScript, and means a change is one save an
 - **Theme and density**: light/dark, comfortable/compact.
 - **Show tools I can't open**: everyone can see what exists; locks explain who to ask.
 
+## Two ways to run the same code
+
+- **Server** (`python -m ajaxos`, or the `Dockerfile`): FastAPI on uvicorn, SQLite or Postgres.
+- **Browser preview** (`scripts/build_preview.py`): the identical Python package runs in the browser on
+  Pyodide. `static/js/core/api.js` sees `window.AjaxOSPreview` and hands each request to `preview/bridge.py`,
+  which calls the ASGI app directly. The database is SQLite in the browser's storage. See docs/DEPLOY.md.
+
 ## Data freshness (planned)
 
 Connectors will run on a schedule (e.g. every 15 minutes for Procore, nightly + on-demand for P6 and CMiC) and on

@@ -52,7 +52,14 @@ async function boot() {
     const b = e.target.closest('[data-uc]');
     if (b) { e.preventDefault(); underConstruction(b.dataset.uc, { note: b.dataset.ucNote, source: b.dataset.ucSource }); }
   });
-  window.addEventListener('ajaxos:signed-out', () => { if (parseRoute().name !== 'login') { shellBuilt = false; go('#/login'); } });
+  // Signed out (by the menu, or because the session expired): forget who was here and show the sign-in page.
+  window.addEventListener('ajaxos:signed-out', () => {
+    state.user = null;
+    shellBuilt = false;
+    cleanup?.();
+    cleanup = null;
+    if (parseRoute().name !== 'login') go('#/login'); else showLogin();
+  });
   window.addEventListener('hashchange', route);
   try {
     await loadSession();
