@@ -367,6 +367,14 @@ a.w-row:hover { background: var(--surface-2); }
 .ahj-ic, .int-ic { width: 40px; height: 40px; border-radius: var(--r); background: var(--ajax-50); color: var(--ajax); display: grid; place-items: center; margin-right: 10px; flex: none; }
 .int-card { min-height: 290px; }
 code.env { font: 500 11.5px ui-monospace, Consolas, monospace; background: var(--surface-3); border-radius: var(--r-xs); padding: 2px 6px; }
+/* CMiC data mart (BigQuery) panel on the Integrations page */
+.bq-grid { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(320px, 1.3fr); gap: 24px; padding: 14px 16px 16px; }
+.bq-col .label { margin-bottom: 6px; }
+.kv-row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-sm); }
+.kv-row b { font-weight: 550; text-align: right; overflow-wrap: anywhere; }
+.bq-checks .check-row { padding: 8px 0; }
+.check-row.todo .ic { color: var(--faint); }
+@media (max-width: 860px) { .bq-grid { grid-template-columns: 1fr; } }
 .perm th.c, .perm td.c { text-align: center; width: 110px; }
 .perm tbody tr { cursor: default; }
 .lvl { display: inline-grid; place-items: center; width: 24px; height: 22px; border-radius: 4px; font-weight: 700; font-size: 11px; }
@@ -383,3 +391,24 @@ button.w-row:last-child { border-bottom: 0; }
   .dl-days { flex-basis: 100%; order: -1; }
   .dl-crew { min-width: 560px; }
 }
+
+/* Submittal & RFI Health */
+.hm-controls { gap: 10px 14px; }
+.hm-field { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--muted); }
+.hm-field input[type=number] { width: 68px; }
+.hm-field input[type=date] { width: 150px; }
+.hm-split { margin-top: 14px; grid-template-columns: minmax(0, 1fr) 320px; }
+@media (max-width: 1100px) { .hm-split { grid-template-columns: 1fr; } }
+
+/* Monthly Scorecard */
+.sc-cat { margin-bottom: 14px; }
+.sc-progress { height: 7px; min-width: 120px; background: var(--surface-3); border-radius: 4px; overflow: hidden; }
+.sc-progress > i { display: block; height: 100%; background: var(--ok); border-radius: 4px; transition: width .25s ease; }
+.sc-check { width: 18px; height: 18px; accent-color: var(--ok); cursor: pointer; }
+.sc-table { table-layout: fixed; min-width: 900px; }
+.sc-table td { vertical-align: middle; }
+.sc-table .input-sm { width: 100%; }
+.sc-table [data-retire] { opacity: 0; transition: opacity .12s; }
+.sc-table tr:hover [data-retire], .sc-table [data-retire]:focus-visible { opacity: 1; }
+/* Status colour on a big number (beats the default .kpi-value colour) */
+.kpi .kpi-value.t-ok { color: var(--ok); } .kpi .kpi-value.t-warn { color: var(--warn); } .kpi .kpi-value.t-crit { color: var(--crit); }

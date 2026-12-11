@@ -17,7 +17,8 @@ from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session
 
 from . import __version__
-from .api import admin, auth, field, financials, meta, pm, projects, reports, schedule
+from .api import admin, auth, bigquery, field, financials, meta, pm, projects, reports, schedule, scorecard
+from .api import health as submittal_health
 from .config import PACKAGE_DIR, settings
 from .db import engine, init_db
 
@@ -45,8 +46,10 @@ class SecurityMiddleware:
     1. CSRF guard - a change (POST/PUT/PATCH/DELETE) to the API must carry the header
        "X-AjaxOS: 1". Our own page always sends it; another website can't add custom headers
        to a request without our permission, so it can't trick your browser into making changes.
-    2. Every response gets security headers (the CSP above, no framing, no sniffing), and API
-       answers are marked "don't cache".
+    2. Every response gets security headers (the CSP above, no framing, no sniffing). API
+       answers are marked "don't cache"; the website's own files are marked "check with the
+       server before reusing" (no-cache), so after an update nobody runs a mix of old and new
+       files. Unchanged files come back as a tiny "not modified", so this costs almost nothing.
 
     Written as a plain ASGI middleware (no background threads or task groups) so it behaves
     the same on a server and in the in-browser preview build.
@@ -71,8 +74,8 @@ class SecurityMiddleware:
         async def send_with_headers(message):
             if message["type"] == "http.response.start":
                 extra = list(SECURITY_HEADERS)
-                if is_api:
-                    extra.append((b"cache-control", b"no-store"))
+                if not any(k.lower() == b"cache-control" for k, _ in message.get("headers", [])):
+                    extra.append((b"cache-control", b"no-store" if is_api else b"no-cache"))
                 message = {**message, "headers": [*message.get("headers", []), *extra]}
             await send(message)
 
@@ -97,7 +100,7 @@ def create_app(serve_website: bool = True) -> FastAPI:
                   docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
     app.add_middleware(SecurityMiddleware)
 
-    for module in (auth, meta, projects, schedule, pm, field, financials, reports, admin):
+    for module in (auth, meta, projects, schedule, pm, submittal_health, field, financials, reports, scorecard, bigquery, admin):
         app.include_router(module.router)
 
     @app.get("/api/health", include_in_schema=False)

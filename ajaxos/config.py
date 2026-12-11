@@ -87,6 +87,23 @@ class Settings:
     cmic_username: str = field(default_factory=lambda: os.environ.get("CMIC_USERNAME", ""))
     cmic_password: str = field(default_factory=lambda: os.environ.get("CMIC_PASSWORD", ""))
 
+    # ---- Google BigQuery: the CMiC data mart, READ-ONLY (see docs/BIGQUERY.md) ----
+    # Which Google Cloud project and dataset hold the CMiC tables. Kept out of the code on purpose
+    # (this repository is public); set them on the server.
+    bigquery_project: str = field(default_factory=lambda: os.environ.get("AJAXOS_BIGQUERY_PROJECT", ""))
+    bigquery_dataset: str = field(default_factory=lambda: os.environ.get("AJAXOS_BIGQUERY_DATASET", ""))
+    bigquery_location: str = field(default_factory=lambda: os.environ.get("AJAXOS_BIGQUERY_LOCATION", ""))
+    # The service account's key: a file path (Google's standard variable) or the key's JSON text itself
+    # (handy for Azure Key Vault references). Only service accounts are accepted - see connectors/bigquery.py.
+    bigquery_credentials_file: str = field(default_factory=lambda: os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", ""))
+    bigquery_credentials_json: str = field(default_factory=lambda: os.environ.get("AJAXOS_BIGQUERY_CREDENTIALS_JSON", ""))
+    # Cost guard: BigQuery refuses any single query that would scan more than this many gigabytes.
+    bigquery_max_gb: float = field(default_factory=lambda: float(os.environ.get("AJAXOS_BIGQUERY_MAX_GB_PER_QUERY", "2")))
+    # Which CMiC columns feed which AjaxOS fields (example: docs/bigquery_map.example.json).
+    bigquery_map_file: str = field(
+        default_factory=lambda: os.environ.get("AJAXOS_BIGQUERY_MAP", (REPO_DIR / "data" / "bigquery_map.json").as_posix())
+    )
+
 
 # One shared, read-only copy of the settings for the whole program.
 settings = Settings()

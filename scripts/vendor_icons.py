@@ -29,6 +29,7 @@ minimize-2 cloud-sun cloud-rain sun-medium cloud cloud-lightning users-round ham
 panel-left-open ellipsis copy save calendar zoom-in zoom-out diamond info building-2 traffic-cone link history
 grip move rotate-ccw eye-off pin pin-off chart-line chart-column chart-pie gauge flag wind thermometer droplets
 sparkles square-check square circle-dot
+database upload heart-pulse clipboard-list table-2 calendar-check trending-up trending-down
 """.split()
 
 OUT = Path(__file__).resolve().parents[1] / "ajaxos" / "static" / "js" / "ui" / "icons.js"

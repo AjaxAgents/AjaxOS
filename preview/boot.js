@@ -9,6 +9,10 @@
 // would normally call the server calls the Python running right here instead
 // (see bridge.py and the AjaxOSPreview hook in static/js/core/api.js).
 //
+// Each build carries a version stamp (manifest.app_version). The page loads its
+// files with ?v=<stamp>, and the website's modules are fetched fresh whenever
+// the stamp changes, so an update never runs half old, half new.
+//
 // Python's files normally come as .zip/.whl archives. Some hosts (claude.ai
 // artifacts) won't serve archives, so the build stores each one unpacked (text
 // as JSON, compiled parts as .wasm) and this file zips them back together in
@@ -39,7 +43,8 @@ let abort;
 const aborted = new Promise((_, reject) => { abort = reject; });
 aborted.catch(() => {});
 
-const manifest = await (await fetch('manifest.json')).json();
+// Always the current manifest (it names this build's version), never a cached one.
+const manifest = await (await fetch('manifest.json', { cache: 'no-store' })).json();
 const BASE = new URL(manifest.pyodide_base, location.href).href;
 
 // ---- keep Python's files in this browser, so only the first visit downloads them ----------------
@@ -206,7 +211,7 @@ async function boot() {
   await withWatchdog(py.loadPackage(['fastapi', 'sqlalchemy', 'pydantic'], { messageCallback: () => {}, checkIntegrity: !manifest.archives || !Object.keys(manifest.archives).length }), 'Loading libraries');
 
   say('Loading AjaxOS…');
-  const app = await (await countedFetch('app.json')).json();
+  const app = await (await countedFetch(`app.json?v=${manifest.app_version || ''}`)).json();
   const root = '/home/pyodide/app';
   for (const [path, source] of Object.entries(app.files)) {
     const full = `${root}/${path}`;
@@ -256,8 +261,21 @@ async function boot() {
   };
   window.fetch = realFetch;
   console.info(`AjaxOS preview ready (${state} database, ${persistent ? 'saved in this browser' : 'memory only'}).`);
+  await refreshWebsiteFiles();
   $('#boot').remove();
   await import('./static/js/app.js');
+}
+
+/** After an update, make the browser fetch the website's modules again instead of reusing old
+ *  copies, so it never runs a mix of old and new files. Skipped when the version hasn't changed. */
+async function refreshWebsiteFiles() {
+  const key = 'ajaxos:app-version';
+  let seen = null;
+  try { seen = localStorage.getItem(key); } catch { /* storage blocked: refresh every time */ }
+  if (!manifest.app_version || seen === manifest.app_version) return;
+  say('Loading the latest version…');
+  await Promise.all((manifest.static_files || []).map((f) => realFetch(f, { cache: 'reload' }).catch(() => null)));
+  try { localStorage.setItem(key, manifest.app_version); } catch { /* fine */ }
 }
 
 boot().catch((err) => {

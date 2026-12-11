@@ -3,3 +3,4 @@ fastapi>=0.115
 uvicorn[standard]>=0.30
 sqlmodel>=0.0.50        # needs the timezone-aware datetime handling in recent versions
 httpx>=0.27             # connector HTTP calls (Procore, P6)
+google-cloud-bigquery>=3.25   # only used by the CMiC/BigQuery connector (read-only); imported on demand

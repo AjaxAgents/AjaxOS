@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from typing import Any, Optional
 
-from sqlalchemy import JSON, Column
+from sqlalchemy import JSON, Column, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -230,6 +230,8 @@ class Submittal(SourceMixin, table=True):
     due_from_design: Optional[date] = None
     returned: Optional[date] = None
     lead_time_days: int = 0  # calendar days to fabricate/ship after approval
+    review_days: Optional[int] = None  # design review allowance in calendar days (blank = the project default, 14)
+    prep_days: int = 0  # calendar days the sub needs to prepare the package
     required_on_site: Optional[date] = None
     activity_id: Optional[int] = Field(default=None, foreign_key="activity.id")  # the install activity it feeds
     description: str = ""
@@ -258,6 +260,7 @@ class RFI(SourceMixin, table=True):
     cost_impact_cents: int = 0
     schedule_impact: str = "TBD"
     schedule_impact_days: int = 0
+    need_by: Optional[date] = None  # when the field needs the answer (blank = the linked activity's start)
     activity_id: Optional[int] = Field(default=None, foreign_key="activity.id")
 
 
@@ -424,3 +427,76 @@ class ReportSnapshot(SQLModel, table=True):
     kind: str = "on_demand"  # on_demand, monthly
     title: str = ""
     payload: Any = Field(default=None, sa_column=Column(JSON))
+
+
+# --------------------------------------------------------------------------- submittal & RFI health (services/submittal_health.py)
+
+
+class HealthImport(SQLModel, table=True):
+    """A CSV export (schedule, submittal log or RFI log) loaded into the health tool for one project.
+
+    Kept apart from the live Procore/P6 records on purpose: an import is for testing a job's own
+    exports, and it can never overwrite what the connectors bring in.
+    """
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True)
+    kind: str  # schedule, submittals, rfis
+    filename: str = ""
+    rows: Any = Field(default=None, sa_column=Column(JSON))  # list of {column: text}
+    imported_at: datetime = Field(default_factory=utcnow)
+    imported_by: str = ""
+
+
+class HealthSnapshot(SQLModel, table=True):
+    """A saved health review (weekly check or monthly IOR), so trends can be compared over time."""
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True)
+    review_date: date
+    created_at: datetime = Field(default_factory=utcnow)
+    created_by: str = ""
+    data_source: str = "ajaxos"  # ajaxos (live records) or import (CSV files)
+    lookahead_days: int = 42
+    review_days: int = 14
+    health_index: Optional[int] = None
+    critical: int = 0
+    at_risk: int = 0
+    watch: int = 0
+    data_gaps: int = 0
+    open_submittals: int = 0
+    open_rfis: int = 0
+    payload: Any = Field(default=None, sa_column=Column(JSON))  # the full report as it was that day
+
+
+# --------------------------------------------------------------------------- monthly deliverables scorecard
+
+
+class ScorecardItem(SQLModel, table=True):
+    """One recurring monthly deliverable (e.g. "Updated master schedule", due the 5th), shared by every project."""
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    category: str  # Schedule, Financial, Project Health, Administrative Items
+    title: str
+    due_day: int = 10  # default day of the month it's due (clamped to the month's last day)
+    source: str = ""  # where the requirement comes from, e.g. "IOR 3.4"
+    evidence: str = ""  # an AjaxOS record that backs it up, if any: health_snapshot, status_report
+    sort_order: int = 0
+    is_active: bool = True
+
+
+class ScorecardEntry(SQLModel, table=True):
+    """One project's status for one deliverable in one month (at most one row per project, month and item)."""
+
+    __table_args__ = (UniqueConstraint("project_id", "month", "item_id"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True)
+    month: str = Field(index=True)  # "2026-12"
+    item_id: int = Field(foreign_key="scorecarditem.id", index=True)
+    done: bool = False
+    completed_at: Optional[datetime] = None
+    completed_by: str = ""
+    due: Optional[date] = None  # overrides the item's default due day for this project and month
+    note: str = ""
+

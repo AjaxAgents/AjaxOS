@@ -26,6 +26,8 @@ const VIEWS = {
   lookahead: ['lookahead', 'render'],
   submittals: ['submittals', 'render'],
   rfis: ['rfis', 'render'],
+  submittal_health: ['submittal_health', 'render'],
+  scorecard: ['scorecard', 'render'],
   daily_log: ['daily_log', 'render'],
   deliveries: ['deliveries', 'render'],
   inspections: ['inspections', 'render'],

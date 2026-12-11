@@ -15,6 +15,12 @@ data/
 .env
 .env.*
 !.env.example
+# Google service-account keys and other secrets: never in this repository
+secrets/
+*service-account*.json
+*service_account*.json
+*credentials*.json
+*-key.json
 
 # Never commit project files or exports
 *.xlsx
