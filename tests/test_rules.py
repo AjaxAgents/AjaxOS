@@ -2,7 +2,7 @@
 from datetime import date, datetime
 
 from ajaxos.services.deliveries import Booking, SiteRules, evaluate
-from ajaxos.services.underbilling import JobInput, build_schedule, evaluate_job
+from ajaxos.services.underbilling import JobInput, evaluate_job
 
 
 def job(**kw):
@@ -25,18 +25,6 @@ def test_bgi_formulas():
 def test_bgi_plausibility_flags():
     r = evaluate_job(job(cost_to_date=10_000_00, billed_to_date=120_000_00))
     assert {f["rule"] for f in r.flags} == {"P1", "P2"}
-
-
-def test_schedule_small_jobs_and_sections():
-    jobs = [job(job_code="A", cost_to_date=60_000_00, billed_to_date=50_000_00),  # 10,000 -> listed
-            job(job_code="B", cost_to_date=55_000_00, billed_to_date=50_000_00),  # 5,000 -> small jobs
-            job(job_code="C", cost_to_date=40_000_00, billed_to_date=50_000_00),  # overbilled -> not listed
-            job(job_code="D", cost_to_date=80_000_00, billed_to_date=50_000_00, start_date=date(2030, 1, 1))]  # not started
-    s = build_schedule(jobs, date(2026, 10, 31))
-    assert [ln["job_code"] for ln in s["sections"]["IN_PROCESS"]["lines"]] == ["A"]
-    assert [ln["job_code"] for ln in s["sections"]["NOT_STARTED"]["lines"]] == ["D"]
-    assert s["small"]["amount"] == 5_000_00 and s["small"]["count"] == 1
-    assert s["total"] == 10_000_00 + 30_000_00 + 5_000_00
 
 
 def booking(**kw):

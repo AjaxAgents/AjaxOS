@@ -99,8 +99,11 @@ _cookies: dict[str, str] = {}
 def start() -> str:
     """Create the tables and the demo data (only if the database is empty). Returns a status line."""
     init_db()
+    from ajaxos.services.demo_cmic import ensure_demo_cmic
+
     with Session(engine) as db:
         created = seed_demo(db)
+        ensure_demo_cmic(db)  # also fills browsers whose saved database predates the CMiC export store
     return "seeded" if created else "existing"
 
 

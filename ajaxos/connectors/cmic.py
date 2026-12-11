@@ -21,6 +21,7 @@ from sqlmodel import Session, select
 
 from ..config import settings
 from ..models import Project, utcnow
+from ..services import underbilling_report as ub
 from . import cmic_mapping
 from .base import Connector, SyncResult
 from .bigquery import BigQueryError, shared
@@ -110,3 +111,21 @@ class CMiCConnector(Connector):
             counts[kind] = len(seen)
         db.commit()
         return SyncResult(True, f"Read {sum(counts.values())} records for job {job} from CMiC (BigQuery).", counts)
+
+    def read_underbilling_report(self) -> tuple[list[dict], list[str], str]:
+        """Every job's row of CMiC's month-end UNDERBILLING_CASHPOSITION report, straight from BigQuery.
+
+        The columns are the ones BGI reads from the Excel export of the same report, so the
+        figures are identical whichever way they arrive. Read-only, through connectors/bigquery.py.
+        Returns (rows, columns, table).
+        """
+        bq = shared()
+        table = settings.bigquery_underbilling_table
+        available = {c["name"] for c in bq.schema(table)}
+        missing = [c for c in ub.REQUIRED_COLUMNS if c not in available]
+        if missing:
+            raise BigQueryError(f"{table} doesn't have the column{'s' if len(missing) > 1 else ''} {', '.join(missing)}. "
+                                "Set AJAXOS_BIGQUERY_UNDERBILLING_TABLE to the table that holds the underbilling report.")
+        columns = [c for c in ub.REQUIRED_COLUMNS + ub.OPTIONAL_COLUMNS if c in available]
+        return bq.select(table, columns, {}), columns, table
+

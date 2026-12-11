@@ -375,3 +375,39 @@ def test_bigquery_admin_routes_are_admin_only(admin, pm, viewer):
     assert viewer.get("/api/integrations/bigquery/tables").status_code == 403
     r = admin.post("/api/integrations/bigquery/check")
     assert r.status_code == 400 and "AJAXOS_BIGQUERY_PROJECT" in r.json()["detail"]
+
+
+def test_underbilling_report_read_from_bigquery_matches_the_spreadsheet(monkeypatch):
+    """Same report table as BGI's Excel export: BigQuery types in, identical figures out, one SELECT."""
+    from ajaxos.services import underbilling_report as ub
+    from tests_support import HEADER, sample_rows
+
+    rows = sample_rows()
+    records = []
+    for r in rows[1:]:
+        rec = dict(zip(HEADER, r))
+        rec["SUBJOB_DETAIL"] = [dict(zip(ub.SUB_FIELDS, [f["v"] for f in e["v"]["f"]])) for e in json.loads(rec["SUBJOB_DETAIL"])["v"]]
+        for k in ("CONTRACT_VALUE", "COST_TO_DATE", "BILLED_TO_DATE", "UNDERBILLED_AMOUNT", "AR_PAID_AMOUNT", "AP_PAID_AMOUNT", "CASH_POSITION"):
+            rec[k] = Decimal(str(rec[k]))
+        rec["START_DATE"] = date.fromisoformat(ub.iso_date(rec["START_DATE"]))
+        rec["AP_CALCULATION_DATE"] = date(2026, 10, 31)
+        records.append(rec)
+    table = {"schema": [(h, "RECORD" if h == "SUBJOB_DETAIL" else "STRING") for h in HEADER], "rows": records}
+    client = FakeClient(creds(), {"UNDERBILLING_CASHPOSITION_RPT": table}, READ_ONLY)
+    conn = bq.ReadOnlyBigQuery(project=PROJECT, dataset=DATASET, location="", max_gb=2, client_factory=lambda: client)
+    monkeypatch.setattr(cmic_module, "shared", lambda: conn)
+    got, columns, name = cmic_module.CMiCConnector().read_underbilling_report()
+    assert name == "UNDERBILLING_CASHPOSITION_RPT" and set(ub.REQUIRED_COLUMNS) <= set(columns)
+    a, b = ub.parse_export(rows), ub.parse_records(got, columns)
+    assert [(j.code, j.under, j.cash, j.checks, len(j.subs)) for j in a.jobs] == [(j.code, j.under, j.cash, j.checks, len(j.subs)) for j in b.jobs]
+    assert b.as_of == "2026-10-31"
+    queries = [c for c in client.calls if c[0] == "query"]
+    assert len(queries) == 1 and queries[0][1].startswith("SELECT ") and queries[0][3] == "QUERY"
+
+
+def test_underbilling_table_missing_columns_is_explained(monkeypatch):
+    client = FakeClient(creds(), {"UNDERBILLING_CASHPOSITION_RPT": {"schema": [("JOB_CODE", "STRING")], "rows": []}}, READ_ONLY)
+    conn = bq.ReadOnlyBigQuery(project=PROJECT, dataset=DATASET, location="", max_gb=2, client_factory=lambda: client)
+    monkeypatch.setattr(cmic_module, "shared", lambda: conn)
+    with pytest.raises(bq.BigQueryError, match="AJAXOS_BIGQUERY_UNDERBILLING_TABLE"):
+        cmic_module.CMiCConnector().read_underbilling_report()

@@ -47,7 +47,7 @@ Every company, person and number in demo mode is fictional.
 | **Deliveries** | Gate board by hour; booking runs the **Granted delivery rules live as you type** (notice, gate hours, slot capacity, look-ahead, early arrival, size, duplicates). | AjaxOS (Granted rules) |
 | **Inspections** | Requests and results per project, pass rate, one-click links to each jurisdiction's portal; AHJ directory. | AjaxOS |
 | **Budget / Change Orders / Billing** | Job cost by cost code, change orders, month-end billing with the **BGI underbilling formulas worked out** for every figure. | CMiC |
-| **Underbilling** | Company month-end Adjusted Underbillings schedule (BGI rules S1-S6) with a data-check panel. | CMiC |
+| **Underbilling** | Company month-end Adjusted Underbillings schedule from CMiC's UNDERBILLING_CASHPOSITION export, the **whole BGI rulebook** (E1-E7 re-checked against the file, P1-P2, S1-S6, X0-X1, AP by category). Load the month's .xlsx/.csv or read it from BigQuery; each month is kept, so last month's change needs no hand-made file. Job drill-down with every formula, Excel download, and an issued-schedule check. | CMiC |
 | **Status Report** | One report from every system with **cross-system validation checks**; save frozen snapshots; print / PDF. | all |
 | **Monthly Scorecard** | The monthly IOR deliverables per project: tick, due dates, notes, history by month and a regional view of every project. Shows where AjaxOS already holds the proof (a saved health review or status report). Also on Project Home. | AjaxOS |
 | **Search** | `Ctrl K` (or `/`) jumps to any project, tool, submittal, RFI, activity or company. | all |
