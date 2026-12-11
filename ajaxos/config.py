@@ -99,6 +99,11 @@ class Settings:
     bigquery_credentials_json: str = field(default_factory=lambda: os.environ.get("AJAXOS_BIGQUERY_CREDENTIALS_JSON", ""))
     # Cost guard: BigQuery refuses any single query that would scan more than this many gigabytes.
     bigquery_max_gb: float = field(default_factory=lambda: float(os.environ.get("AJAXOS_BIGQUERY_MAX_GB_PER_QUERY", "2")))
+    # The BigQuery table (or view) holding CMiC's month-end UNDERBILLING_CASHPOSITION report, one row per job
+    # with the columns BGI reads. Defaults to the export's own name; set it if the mart calls it something else.
+    bigquery_underbilling_table: str = field(
+        default_factory=lambda: os.environ.get("AJAXOS_BIGQUERY_UNDERBILLING_TABLE", "UNDERBILLING_CASHPOSITION_RPT")
+    )
     # Which CMiC columns feed which AjaxOS fields (example: docs/bigquery_map.example.json).
     bigquery_map_file: str = field(
         default_factory=lambda: os.environ.get("AJAXOS_BIGQUERY_MAP", (REPO_DIR / "data" / "bigquery_map.json").as_posix())

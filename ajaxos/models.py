@@ -500,3 +500,52 @@ class ScorecardEntry(SQLModel, table=True):
     due: Optional[date] = None  # overrides the item's default due day for this project and month
     note: str = ""
 
+
+# --------------------------------------------------------------------------- CMiC month-end export (services/cmic_snapshots.py)
+
+
+class CmicExportLoad(SQLModel, table=True):
+    """One load of CMiC's month-end UNDERBILLING_CASHPOSITION export (from a file or from BigQuery).
+
+    Loading the same month again replaces that month's jobs; the earlier load stays listed here
+    (active = False) so there is always a record of what was loaded, when and by whom.
+    """
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    as_of: date = Field(index=True)  # the month-end the figures are for (the export's AP calculation date)
+    source: str = "upload"  # upload, bigquery or demo
+    filename: str = ""
+    sheet: str = ""
+    loaded_at: datetime = Field(default_factory=utcnow)
+    loaded_by: str = ""
+    jobs: int = 0
+    problems: Any = Field(default=None, sa_column=Column(JSON))
+    sha256: str = ""
+    active: bool = True
+
+
+class CmicJobRecord(SQLModel, table=True):
+    """One job's row of a CMiC export, kept exactly as CMiC gave it (every rule re-runs on `record`)."""
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    load_id: int = Field(foreign_key="cmicexportload.id", index=True)
+    as_of: date = Field(index=True)
+    job_code: str = Field(index=True)
+    job_name: str = ""
+    px: str = ""
+    underbilled_cents: int = 0  # E1, stored for quick lists; the report recalculates it
+    contract_cents: int = 0
+    record: Any = Field(default=None, sa_column=Column(JSON))  # {COLUMN: value} as in the export
+
+
+class IssuedSchedule(SQLModel, table=True):
+    """The month-end Adjusted Underbillings schedule as the CFO issued it (BGI's schedule CSV), for the X checks."""
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    as_of: date = Field(index=True)  # its last period
+    filename: str = ""
+    loaded_at: datetime = Field(default_factory=utcnow)
+    loaded_by: str = ""
+    csv_text: str = ""
+    active: bool = True
+

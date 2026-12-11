@@ -143,14 +143,31 @@ export function printPage() {
   window.print();
 }
 
-/** Hand the person a file the page made (a CSV export or template) as a download. */
-export function downloadFile(name, text, mime = 'text/csv') {
-  const url = URL.createObjectURL(new Blob([text], { type: `${mime};charset=utf-8` }));
+/** Hand the person a file the page made (a CSV export or template, or bytes such as an .xlsx) as a download. */
+export function downloadFile(name, content, mime = 'text/csv') {
+  const type = typeof content === 'string' ? `${mime};charset=utf-8` : mime;
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** base64 text -> bytes (files the server sends inside JSON). */
+export function fromBase64(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** A File -> base64 text, for sending an upload inside JSON (works in the preview too). */
+export async function fileToBase64(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
 }
 
 /** Rows -> CSV text (every cell quoted, Excel-friendly byte-order mark first). */

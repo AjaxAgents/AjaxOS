@@ -114,13 +114,6 @@ def test_status_report_snapshot(admin, pid):
     assert got["report"]["project"]["number"] == "24-031"
 
 
-def test_underbilling_schedule_adds_up(admin):
-    s = admin.get("/api/company/underbilling").json()["schedule"]
-    lines = sum(ln["underbilled"] for sec in s["sections"].values() for ln in sec["lines"])
-    assert lines + s["small"]["amount"] == s["total"]
-    assert all(c["ok"] for c in s["checks"] if c["rule"] == "S3")
-
-
 def test_preferences_round_trip(pm):
     pm.put("/api/prefs/dashboard:test", json={"value": {"widgets": ["a", "b"]}})
     assert pm.get("/api/prefs").json()["dashboard:test"] == {"widgets": ["a", "b"]}

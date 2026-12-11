@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session
 
 from . import __version__
-from .api import admin, auth, bigquery, field, financials, meta, pm, projects, reports, schedule, scorecard
+from .api import admin, auth, bigquery, field, financials, meta, pm, projects, reports, schedule, scorecard, underbilling
 from .api import health as submittal_health
 from .config import PACKAGE_DIR, settings
 from .db import engine, init_db
@@ -87,10 +87,12 @@ async def lifespan(_app: FastAPI):
     """Runs once when the server starts: build tables, add demo data if the database is empty."""
     init_db()
     if settings.demo_mode:
+        from .services.demo_cmic import ensure_demo_cmic
         from .services.seed import seed_demo
 
         with Session(engine) as db:
             seed_demo(db)
+            ensure_demo_cmic(db)  # also fills databases made before the CMiC export store existed
     yield
 
 
@@ -100,7 +102,7 @@ def create_app(serve_website: bool = True) -> FastAPI:
                   docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
     app.add_middleware(SecurityMiddleware)
 
-    for module in (auth, meta, projects, schedule, pm, submittal_health, field, financials, reports, scorecard, bigquery, admin):
+    for module in (auth, meta, projects, schedule, pm, submittal_health, field, financials, underbilling, reports, scorecard, bigquery, admin):
         app.include_router(module.router)
 
     @app.get("/api/health", include_in_schema=False)

@@ -1,4 +1,8 @@
-"""Underbilling and cash-position rules, ported from the BGI Underbilling Report.
+"""Underbilling and cash-position rules for ONE project's month-ends (the Billing & Cash page).
+
+The company-wide month-end schedule, built from CMiC's full export with the complete BGI
+rulebook (identity checks against the file, sub-jobs, AP categories, X checks), lives in
+services/underbilling_report.py.
 
 ELI5: "Underbilled" means we've spent more on a job than we've billed the owner
 for - we're carrying the owner's costs on our own money. Finance watches this
@@ -17,18 +21,12 @@ Rule IDs (same as BGI):
   E7 Cash position % = CASH_POSITION / CONTRACT_VALUE (blank when contract is 0)
   P1 flag: cost to date is less than AP already paid
   P2 flag: billed to date is more than 105% of contract
-  S1 a job is on the schedule when underbilled > 0
-  S2 jobs under $10,000 are rolled into one "small jobs" line
-  S4 construction start after the report date = "not started", else "in process"
-  S5 change since last month = this month - last month
-  S6 share of total and rank
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
 
-SMALL_JOB_THRESHOLD_CENTS = 10_000_00  # S2: $10,000
 BILLED_OVER_CONTRACT_TOLERANCE = 1.05  # P2
 
 
@@ -107,64 +105,3 @@ def evaluate_job(j: JobInput) -> JobResult:
     if j.contract_value > 0 and j.billed_to_date > j.contract_value * BILLED_OVER_CONTRACT_TOLERANCE:
         r.flags.append({"rule": "P2", "message": f"Billed {money(j.billed_to_date)} is over 105% of the {money(j.contract_value)} contract."})
     return r
-
-
-def build_schedule(jobs: list[JobInput], report_date: date) -> dict:
-    """The month-end Adjusted Underbillings schedule (S1-S6), built from job figures alone."""
-    results = [evaluate_job(j) for j in jobs]
-    lines, small, small_prior, small_jobs = [], 0, 0, []
-    for res in results:
-        under = res.value("E1")
-        if under <= 0:  # S1: only underbilled jobs are listed
-            continue
-        if under < SMALL_JOB_THRESHOLD_CENTS:  # S2
-            small += under
-            small_prior += max(0, res.job.prior_underbilled or 0)
-            small_jobs.append(res.job.job_code)
-            continue
-        section = "NOT_STARTED" if res.job.start_date and res.job.start_date > report_date else "IN_PROCESS"  # S4
-        prior = res.job.prior_underbilled
-        lines.append({
-            "job_code": res.job.job_code, "job_name": res.job.job_name, "section": section,
-            "project_executive": res.job.project_executive, "area_manager": res.job.area_manager,
-            "underbilled": under, "prior": prior,
-            "change": None if prior is None else under - max(prior, 0),  # S5
-            "is_new": prior is not None and prior <= 0,
-            "worked": res.figures["E1"].worked,
-        })
-    total = sum(ln["underbilled"] for ln in lines) + small
-    ranked = sorted(lines, key=lambda ln: -ln["underbilled"])
-    for i, ln in enumerate(ranked, 1):  # S6
-        ln["rank"] = i
-        ln["share"] = round(ln["underbilled"] / total * 100, 1) if total else 0.0
-    sections = {}
-    for key, label in (("NOT_STARTED", "Not started"), ("IN_PROCESS", "In process")):
-        sec_lines = [ln for ln in ranked if ln["section"] == key]
-        sections[key] = {"label": label, "lines": sec_lines, "subtotal": sum(ln["underbilled"] for ln in sec_lines)}
-    return {
-        "report_date": report_date.isoformat(),
-        "sections": sections,
-        "small": {"label": f"Jobs with underbillings less than {money(SMALL_JOB_THRESHOLD_CENTS)[:-3]}",
-                  "amount": small, "prior": small_prior, "count": len(small_jobs)},
-        "total": total,
-        "jobs": [
-            {"job_code": r.job.job_code, "job_name": r.job.job_name,
-             "figures": {k: vars(f) for k, f in r.figures.items()}, "flags": r.flags}
-            for r in results
-        ],
-        "checks": _checks(results, lines, small, total),
-    }
-
-
-def _checks(results: list[JobResult], lines: list[dict], small: int, total: int) -> list[dict]:
-    """The Data check panel: each rule, and whether it held on every row."""
-    flagged = [f for r in results for f in r.flags]
-    return [
-        {"rule": "E1–E7", "ok": True, "detail": f"Recalculated on {len(results)} jobs."},
-        {"rule": "P1", "ok": not any(f["rule"] == "P1" for f in flagged),
-         "detail": "; ".join(f["message"] for f in flagged if f["rule"] == "P1") or "Cost to date covers AP paid on every job."},
-        {"rule": "P2", "ok": not any(f["rule"] == "P2" for f in flagged),
-         "detail": "; ".join(f["message"] for f in flagged if f["rule"] == "P2") or "No job billed beyond 105% of contract."},
-        {"rule": "S3", "ok": sum(ln["underbilled"] for ln in lines) + small == total,
-         "detail": f"Lines + small jobs = {money(total)}."},
-    ]

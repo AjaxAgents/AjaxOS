@@ -1,3 +1,4 @@
 -r requirements.txt
 pytest>=8
 cryptography>=42   # lets tests/test_bigquery.py build a fake service-account key (otherwise those tests skip)
+openpyxl>=3.1      # tests only: opens AjaxOS's Excel exports with an independent reader

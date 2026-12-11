@@ -55,6 +55,17 @@ Notes:
 5. In AjaxOS go to **Admin > Integrations > CMiC (BigQuery) > Run read-only checks**. All five checks
    must show green before AjaxOS reads anything.
 
+## The month-end underbilling report
+
+The Underbilling page reads CMiC's UNDERBILLING_CASHPOSITION report: one row per job, with the
+columns BGI already reads from the Excel export (`JOB_CODE`, `COST_TO_DATE`, `BILLED_TO_DATE`, ...,
+and `SUBJOB_DETAIL` with each sub-job's figures). That export's sub-job column is in BigQuery's own
+format, so the report comes from a BigQuery table. AjaxOS reads it by those same column names, with
+no field map needed. Set `AJAXOS_BIGQUERY_UNDERBILLING_TABLE` if the table isn't called
+`UNDERBILLING_CASHPOSITION_RPT`. **From BigQuery** on the Underbilling page loads the current month
+through the same read-only checks. Until then, finance can load the same report as an .xlsx or .csv.
+Each month is kept, so last month's figures come from last month's load.
+
 ## The field map
 
 CMiC column names differ between installs, so a small JSON file says which column fills which
