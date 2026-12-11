@@ -143,6 +143,22 @@ export function printPage() {
   window.print();
 }
 
+/** Hand the person a file the page made (a CSV export or template) as a download. */
+export function downloadFile(name, text, mime = 'text/csv') {
+  const url = URL.createObjectURL(new Blob([text], { type: `${mime};charset=utf-8` }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Rows -> CSV text (every cell quoted, Excel-friendly byte-order mark first). */
+export function toCsv(rows) {
+  const q = (v) => `"${String(v ?? '').replaceAll('"', '""')}"`;
+  return `\ufeff${rows.map((r) => r.map(q).join(',')).join('\r\n')}`;
+}
+
 // ---------------------------------------------------------------------------- toast
 
 let toastHost = null;

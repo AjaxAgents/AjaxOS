@@ -138,3 +138,10 @@ def test_money_is_redacted_for_roles_without_budget(viewer, pid):
     assert not any(c["id"].startswith("FIN") for c in rep["checks"])
     card = viewer.get(f"/api/projects/{pid}").json()
     assert card["cost_to_date"] is None and card["projected_variance"] is None
+
+
+def test_cache_headers_keep_updates_consistent(admin):
+    """Website files must be re-checked (no-cache) so an update never mixes old and new files; API answers aren't stored."""
+    assert admin.get("/").headers["cache-control"] == "no-cache"
+    assert admin.get("/static/js/app.js").headers["cache-control"] == "no-cache"
+    assert admin.get("/api/projects").headers["cache-control"] == "no-store"

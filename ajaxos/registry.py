@@ -84,6 +84,9 @@ TOOLS: list[Tool] = [
     Tool("punch_list", "Punch List", "Project Management", "list-todo", source="procore", blurb="Deficiencies to close before turnover."),
     Tool("observations", "Observations", "Project Management", "eye", source="procore", blurb="Quality and safety observations."),
     Tool("transmittals", "Transmittals", "Project Management", "send", source="procore", blurb="Formal document transmittals."),
+    Tool("submittal_health", "Submittal & RFI Health", "Project Management", "heart-pulse", status="live", source="procore",
+         blurb="Which open submittals and RFIs threaten the work they feed, sorted by urgency.",
+         access={"project_manager": "write", "executive": "write"}),
     Tool("submittal_review", "Submittal Pre-Review", "Project Management", "scan-search", source="ajaxos",
          blurb="Ajax Submittal Manager: first-pass spec compliance review with Bluebeam markups.", access=PM_WRITE),
 
@@ -121,6 +124,9 @@ TOOLS: list[Tool] = [
     Tool("status_report", "Status Report", "Reporting", "file-text", status="live", source="ajaxos",
          blurb="One validated report from every system: on demand or monthly.",
          access={"executive": "write", "project_manager": "write"}),
+    Tool("scorecard", "Monthly Scorecard", "Reporting", "clipboard-list", status="live", source="ajaxos",
+         blurb="Monthly deliverables checklist (IOR) per project, with history and a regional view.",
+         access={"executive": "write", "project_manager": "write", "scheduler": "write"}),
 ]
 
 TOOLS_BY_ID: dict[str, Tool] = {t.id: t for t in TOOLS}

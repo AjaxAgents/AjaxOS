@@ -148,8 +148,19 @@ def build(out: Path, cache: Path, use_cdn: bool) -> None:
 
     # The website itself, unchanged, plus the preview's own page and start-up code.
     shutil.copytree(ROOT / "ajaxos" / "static", out / "static", ignore=shutil.ignore_patterns("index.html"))
-    shutil.copyfile(ROOT / "preview" / "index.html", out / "index.html")
     shutil.copyfile(ROOT / "preview" / "boot.js", out / "boot.js")
+
+    # A version stamp for this build's own files. Hosts may let browsers reuse old copies, so the
+    # page asks for ?v=<stamp> URLs and boot.js refreshes the website's modules when it changes.
+    stamp = hashlib.sha256()
+    for f in sorted([out / "app.json", out / "boot.js", *(p for p in (out / "static").rglob("*") if p.is_file())]):
+        stamp.update(f.relative_to(out).as_posix().encode() + hashlib.sha256(f.read_bytes()).digest())
+    version = stamp.hexdigest()[:12]
+    page = (ROOT / "preview" / "index.html").read_text(encoding="utf-8")
+    for ref in ("boot.js", "static/js/theme-boot.js", *(f"static/css/{c.name}" for c in (out / "static" / "css").glob("*.css"))):
+        page = page.replace(f'"{ref}"', f'"{ref}?v={version}"')
+    (out / "index.html").write_text(page, encoding="utf-8")
+    static_files = sorted(p.relative_to(out).as_posix() for p in (out / "static").rglob("*") if p.suffix in (".js", ".css"))
     # A fingerprint of Python's files: the browser keeps its saved copy until this changes.
     digest = hashlib.sha256()
     for f in sorted(p for p in (out / "pyodide").rglob("*") if p.is_file()) if not use_cdn else []:
@@ -158,6 +169,7 @@ def build(out: Path, cache: Path, use_cdn: bool) -> None:
         "pyodide": PYODIDE_VERSION, "pyodide_base": CDN if use_cdn else "pyodide/",
         "build": digest.hexdigest()[:12] if not use_cdn else "",
         "packages": packages, "archives": archives, "total_bytes": total,
+        "app_version": version, "static_files": static_files,
     }, indent=1))
     files = [p for p in out.rglob("*") if p.is_file()]
     print(f"Done: {len(files)} files, {sum(p.stat().st_size for p in files) / 1048576:.1f} MB "

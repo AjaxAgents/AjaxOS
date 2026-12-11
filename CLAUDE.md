@@ -20,6 +20,7 @@ How it fits together: docs/ARCHITECTURE.md. Look and feel: docs/DESIGN.md. What'
 - `python -m ajaxos --reload` - run at http://127.0.0.1:8800 (demo data by default).
 - `python -m pytest` - all tests. Keep them green.
 - `python scripts/vendor_icons.py <lucide/package/icons>` - regenerate `static/js/ui/icons.js` after adding an icon name.
+- `python scripts/bigquery_schema.py --project P --dataset D` - list BigQuery tables/columns (names only, no data) for the CMiC field map.
 - Delete `data/ajaxos.db` for fresh demo data.
 - `python scripts/build_preview.py` - build the in-browser preview (`build/preview/`): the same code running on
   Pyodide with no server. Keep backend code Pyodide-friendly: no threads, no C-only dependencies, no OpenSSL-only
@@ -29,11 +30,16 @@ How it fits together: docs/ARCHITECTURE.md. Look and feel: docs/DESIGN.md. What'
 ## Conventions (do not break)
 - **Comments:** every file opens with an ELI5 summary of what it's for. Comment the *why*. When you change code,
   update the comment above it so the two still agree.
-- **Rules are code with IDs.** Business rules live in `services/` with an ID (E1, R05, SCH-2...) and a test. The BGI
+- **Rules are code with IDs.** Business rules live in `services/` with an ID (E1, R05, SCH-2, SRH-3, SC-1, BQ-4...) and a test. The BGI
   rules mirror BGI's `docs/RULES.md`; the delivery rules mirror Granted's `docs/business-rules.md`. Never estimate a
   number that should come from a source record or a published formula.
 - **Every API route is behind a guard:** `Depends(require("<tool_id>", "read"|"write"))`, and project data is
   loaded through `load_project(db, user, pid)` (checks team membership). Write routes call `audit(...)`.
+- **BigQuery is read-only, four locks deep** (`connectors/bigquery.py`, docs/BIGQUERY.md): read-only scope, service
+  accounts only, refuse accounts that can change tables, SELECT-only guard + query cap. Only the five read calls in that
+  file may touch the client (a test enforces it). Never pass user-typed SQL to it. Project/dataset IDs stay out of the repo.
+- **Schema changes are add-only.** New model fields need a default; `db.add_missing_columns()` adds them to existing
+  databases (including the browser preview's saved one). Never rename or drop a column in place.
 - **Money is role-gated.** Roles without Budget access never receive job-cost figures (see `api/reports.py:redact`
   and `api/projects.py:project_card`). Add new money fields to those redactions.
 - **CSRF:** mutating requests must send `X-AjaxOS: 1` (the frontend `api.js` does this). Don't remove the check.

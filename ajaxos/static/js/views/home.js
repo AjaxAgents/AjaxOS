@@ -21,18 +21,22 @@ import { barChart, lineChart, segmentBar } from '../ui/charts.js';
 import { sortable } from '../ui/dnd.js';
 import { icon } from '../ui/icons.js';
 import { menu, openModal, toast } from '../ui/overlay.js';
+import { scorecardWidget } from './scorecard.js';
 
 const SIZES = [['s', 'Small'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Extra large'], ['full', 'Full width']];
 const TONE = { 'On track': 'ok', 'At risk': 'warn', Behind: 'crit' };
 
 const DEFAULTS = {
   superintendent: ['lookahead:xl', 'weather:m', 'deliveries:l', 'inspections:l', 'manpower:l', 'rfis:l', 'feed:m', 'links:m', 'checks:m'],
-  project_manager: ['lookahead:xl', 'checks:m', 'submittals_risk:l', 'rfis:l', 'submittal_status:l', 'feed:l', 'milestones:m', 'deliveries:m', 'links:m'],
-  executive: ['s_curve:xl', 'checks:m', 'budget_cats:l', 'milestones:l', 'submittals_risk:l', 'rfis:l'],
-  scheduler: ['lookahead:xl', 'milestones:m', 'checks:l', 'submittals_risk:l', 'feed:m', 'links:m'],
-  admin: ['lookahead:xl', 'checks:m', 's_curve:l', 'manpower:l', 'submittals_risk:l', 'rfis:l', 'deliveries:m', 'inspections:m', 'feed:m'],
+  project_manager: ['lookahead:xl', 'checks:m', 'scorecard:l', 'sub_health:l', 'submittals_risk:l', 'rfis:l', 'submittal_status:l', 'feed:l', 'milestones:m', 'deliveries:m', 'links:m'],
+  executive: ['s_curve:xl', 'checks:m', 'scorecard:l', 'sub_health:l', 'budget_cats:l', 'milestones:l', 'submittals_risk:l', 'rfis:l'],
+  scheduler: ['lookahead:xl', 'milestones:m', 'checks:l', 'scorecard:l', 'sub_health:l', 'submittals_risk:l', 'feed:m', 'links:m'],
+  admin: ['lookahead:xl', 'checks:m', 'scorecard:l', 'sub_health:l', 's_curve:l', 'manpower:l', 'submittals_risk:l', 'rfis:l', 'deliveries:m', 'inspections:m', 'feed:m'],
   viewer: ['lookahead:xl', 'milestones:m', 'rfis:l', 'feed:l'],
 };
+// Widgets added after people saved their own layouts: shown to each person once (if their role's
+// default has it), after that it's theirs to keep or remove.
+const INTRODUCED = ['scorecard', 'sub_health'];
 
 // ---------------------------------------------------------------------------- the widgets
 // Each: { title, icon, needs (tool id), link (tool id), blurb, render(d, pid) -> { body, after?(el) } }
@@ -138,6 +142,26 @@ const WIDGETS = {
         : empty('Every open submittal fits its install date.', 'circle-check') };
     },
   },
+  scorecard: {
+    title: 'Monthly scorecard', icon: 'clipboard-list', needs: 'scorecard', link: 'scorecard', blurb: "This month's deliverables to the region (IOR checklist).",
+    render: (d, pid) => ({ body: scorecardWidget(d.scorecard, pid) }),
+  },
+  sub_health: {
+    title: 'Submittal & RFI health', icon: 'heart-pulse', needs: 'submittal_health', link: 'submittal_health', blurb: 'Open items that threaten the work they feed.',
+    render: (d, pid) => {
+      const h = d.health;
+      if (!h) return { body: empty('Health report unavailable.') };
+      const tone = h.health_index === null ? '' : h.health_index >= 80 ? 't-ok' : h.health_index >= 60 ? 't-warn' : 't-crit';
+      const sev = { Critical: 'crit', 'At risk': 'warn', Watch: 'info', 'Data gap': '' };
+      return { body: html`<div class="row" style="padding:12px 16px 6px;gap:18px;align-items:flex-end">
+          <div class="kpi"><span class="kpi-value ${tone}">${h.health_index ?? 'N/A'}</span><span class="kpi-sub">health index</span></div>
+          <span class="small"><b class="${h.counts.Critical ? 't-crit' : ''}">${h.counts.Critical}</b> critical</span><span class="small"><b>${h.counts['At risk']}</b> at risk</span>
+          <span class="small muted">${h.open_submittals} submittals, ${h.open_rfis} RFIs open</span></div>
+        ${h.top.length ? html`<div class="w-list">${h.top.map((x) => html`<a class="w-row" href="${x.ref ? projectLink(pid, x.type === 'RFI' ? 'rfis' : 'submittals', { open: x.ref }) : projectLink(pid, 'submittal_health')}">
+          ${statusPill(x.severity, sev[x.severity] ?? '')}<div class="w-main"><b>${x.title}</b><small>${x.reason}</small></div>
+          <div class="w-side">${x.need_by ? html`need ${date(x.need_by)}` : ''}</div></a>`)}</div>` : empty('Nothing threatens the work in the next 6 weeks.', 'circle-check')}` };
+    },
+  },
   submittal_status: {
     title: 'Submittals by status', icon: 'file-check', needs: 'submittals', link: 'submittals', blurb: 'Where every submittal sits right now.',
     render: (d) => {
@@ -191,21 +215,32 @@ export async function render(ctx) {
   const allowed = (id) => WIDGETS[id] && can(WIDGETS[id].needs);
   const defaults = () => (DEFAULTS[state.user.role] || DEFAULTS.viewer).map((s) => { const [id, size] = s.split(':'); return { id, size }; }).filter((w) => allowed(w.id));
   let layout = (getPref(key) || defaults()).filter((w) => allowed(w.id));
+  if (getPref(key)) { // a saved layout: introduce new widgets once
+    const seen = getPref('home:introduced', []);
+    const fresh = INTRODUCED.filter((id) => !seen.includes(id) && !layout.some((w) => w.id === id));
+    if (fresh.length) {
+      defaults().filter((w) => fresh.includes(w.id)).forEach((w) => layout.splice(1, 0, w));
+      setPref(key, layout);
+      setPref('home:introduced', [...seen, ...fresh]);
+    }
+  }
   let editing = ctx.route.query.customize === '1';
 
   // Load everything the widgets need in parallel; a widget whose data failed simply shows less.
-  const [report, feed, dels, logs, ins] = await Promise.allSettled([
+  const [report, feed, dels, logs, ins, card, health] = await Promise.allSettled([
     api.get(`/api/projects/${pid}/status-report`),
     api.get(`/api/projects/${pid}/feed`),
     can('deliveries') ? api.get(`/api/projects/${pid}/deliveries`) : Promise.resolve(null),
     can('daily_log') ? api.get(`/api/projects/${pid}/daily-logs`) : Promise.resolve([]),
     can('inspections') ? api.get(`/api/projects/${pid}/inspections`) : Promise.resolve(null),
+    can('scorecard') ? api.get(`/api/projects/${pid}/scorecard`) : Promise.resolve(null),
+    can('submittal_health') ? api.get(`/api/projects/${pid}/health/summary`) : Promise.resolve(null),
   ]);
   if (!ctx.isCurrent()) return;
   if (report.status !== 'fulfilled') throw report.reason;
   const lastLog = (logs.value || []).filter((l) => l.weather).at(-1);
   const data = { report: report.value, feed: feed.value || [], deliveries: dels.value?.deliveries || [], weather: lastLog?.weather,
-    weatherDate: lastLog?.date, ahj: ins.value?.ahj };
+    weatherDate: lastLog?.date, ahj: ins.value?.ahj, scorecard: card.value, health: health.value };
   const r = data.report;
   const money_ = can('budget');
 

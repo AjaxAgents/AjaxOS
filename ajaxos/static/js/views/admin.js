@@ -7,6 +7,10 @@
 // "Test" checks the credentials; "Sync now" pulls a project's records in.
 // Users & Permissions shows every person's role and a grid of what each role can
 // do in each tool (none / read / write / admin).
+//
+// The CMiC data mart panel (Google BigQuery) shows the five read-only checks
+// (BQ-1..BQ-5, see connectors/bigquery.py), the field map, and a table browser.
+// AjaxOS reads nothing from BigQuery until every check is green.
 // ============================================================================
 
 import { api } from '../core/api.js';
@@ -14,14 +18,14 @@ import { html, mount, raw, timeAgo } from '../core/dom.js';
 import { state, tool } from '../core/store.js';
 import { pageHead } from '../shell/page.js';
 import { icon } from '../ui/icons.js';
-import { openModal, toast } from '../ui/overlay.js';
+import { openDrawer, openModal, toast } from '../ui/overlay.js';
 import { DataTable } from '../ui/table.js';
 
 const MODE = { live: ['Connected', 'pill-ok'], demo: ['Demo data', 'pill-warn'], off: ['Not connected', 'pill-crit'] };
 const LOGO = { procore: 'hammer', p6: 'chart-gantt', outbuild: 'calendar-range', cmic: 'landmark' };
 
 export async function renderIntegrations(ctx) {
-  const list = await api.get('/api/integrations');
+  const [list, bq] = await Promise.all([api.get('/api/integrations'), api.get('/api/integrations/bigquery')]);
   if (!ctx.isCurrent()) return;
   mount(ctx.main, html`<div class="page">
     ${pageHead(ctx, { title: 'Integrations', crumbs: [['Ajax Building Company', '#/portfolio']], sub: 'Where AjaxOS gets its information. Credentials are read from the server settings, never stored in the browser.' })}
@@ -38,9 +42,21 @@ export async function renderIntegrations(ctx) {
           <button class="btn" data-sync="${c.key}">${raw(icon('refresh-cw', 15))}Sync a project</button>
           <button class="btn btn-ghost right" data-uc="${c.label} connection setup" data-uc-note="Enter and rotate credentials from this page (stored in Azure Key Vault). For now set them as server environment variables - see .env.example.">${raw(icon('settings', 15))}Configure</button></div>
       </section>`;
-    })}</div></div>`);
+    })}</div>
+    <div data-slot="bq" style="margin-top:14px">${bigQueryPanel(bq)}</div></div>`);
   const page = ctx.main.querySelector('.page');
   page.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-bq]');
+    if (b && b.dataset.bq === 'check') {
+      b.disabled = true;
+      try {
+        const r = await api.post('/api/integrations/bigquery/check');
+        Object.assign(bq, { report: r.report, mapCheck: r.map_problems });
+        toast(r.report.ok ? 'All read-only checks passed.' : 'Not safe to read yet: see the failed checks.', r.report.ok ? 'ok' : 'crit', 5000);
+      } catch (err) { toast(err.message, 'crit', 7000); }
+      mount(page.querySelector('[data-slot=bq]'), bigQueryPanel(bq));
+    }
+    if (b && b.dataset.bq === 'tables') browseTables(bq);
     const t = e.target.closest('[data-test]');
     if (t) { const r = await api.post(`/api/integrations/${t.dataset.test}/test`); toast(r.message, r.ok ? 'ok' : 'warn', 5000); }
     const s = e.target.closest('[data-sync]');
@@ -56,6 +72,87 @@ export async function renderIntegrations(ctx) {
         renderIntegrations(ctx);
       });
     }
+  });
+}
+
+function bigQueryPanel(bq) {
+  const done = bq.report ? Object.fromEntries(bq.report.checks.map((c) => [c.id, c])) : {};
+  const setting = (label, value) => html`<div class="kv-row"><span class="muted">${label}</span><b>${value || html`<span class="t-crit">Not set</span>`}</b></div>`;
+  const ready = bq.library && bq.configured;
+  const allOk = bq.report && bq.report.ok;
+  const mapProblems = bq.map.exists ? [...(bq.map.problems || []), ...(bq.mapCheck || [])] : [];
+  return html`<section class="panel">
+    <div class="panel-head">${raw(icon('database', 17))}<h3>CMiC data mart (Google BigQuery)</h3>
+      <span class="pill ${allOk ? 'pill-ok' : 'pill-warn'}">${raw(icon('lock', 12))} Read-only</span>
+      <span class="right row" style="gap:8px">
+        <button class="btn" data-bq="tables" ${allOk ? '' : 'disabled'} title="${allOk ? '' : 'Run the read-only checks first'}">${raw(icon('table-2', 15))}Browse tables</button>
+        <button class="btn btn-primary" data-bq="check" ${ready ? '' : 'disabled'}>${raw(icon('shield-check', 15))}Run read-only checks</button></span></div>
+    ${!bq.library ? html`<div class="callout warn" style="margin:12px 16px 0">${raw(icon('info', 18))}<div><b>Runs on the AjaxOS server.</b>
+        <div class="small">This copy can't reach Google (the browser preview never can). On the server: <code class="env">pip install google-cloud-bigquery</code></div></div></div>`
+      : !bq.configured ? html`<div class="callout" style="margin:12px 16px 0">${raw(icon('info', 18))}<div><b>Not set up yet.</b>
+        <div class="small">IT creates a read-only service account and sets the server settings below. Steps: docs/BIGQUERY.md.</div></div></div>` : ''}
+    <div class="bq-grid">
+      <div class="bq-col"><div class="label">Connection</div>
+        ${setting('Project', bq.project)}${setting('Dataset', bq.dataset)}
+        ${setting('Service account', bq.report ? bq.report.identity : bq.credentials ? (bq.credentials === 'json' ? 'Key from server secret' : 'Key file on server') : '')}
+        ${setting('Query cap', `${bq.max_gb} GB per query`)}
+        <div class="label" style="margin-top:12px">Field map</div>
+        ${bq.map.exists ? html`${bq.map.kinds.map((k) => html`<div class="kv-row"><span class="muted">${k.label}</span><b>${k.table} · ${Object.keys(k.fields).length} fields</b></div>`)}`
+          : html`<div class="small muted">No field map yet. Start from docs/bigquery_map.example.json.</div>`}
+        ${mapProblems.map((p) => html`<div class="small t-crit" style="margin-top:4px">${p}</div>`)}
+      </div>
+      <div class="bq-col"><div class="label">Read-only checks ${bq.report ? html`<span class="muted small">· ${timeAgo(bq.report.checked_at)}</span>` : ''}</div>
+        <div class="bq-checks">${bq.checks.map((c) => {
+          const r = done[c.id];
+          const level = !r ? 'todo' : r.ok ? 'pass' : 'fail';
+          return html`<div class="check-row ${level}">${raw(icon(!r ? 'circle-dot' : r.ok ? 'circle-check' : 'circle-x', 16))}
+            <div><b class="small">${c.id}</b> ${c.label}<div class="small muted">${r ? r.detail : 'Not run yet.'}</div></div></div>`;
+        })}</div>
+        <div class="small muted" style="padding:8px 0 0">AjaxOS reads nothing from BigQuery until every check is green.</div>
+      </div>
+    </div></section>`;
+}
+
+async function browseTables(bq) {
+  const dr = openDrawer({ title: `${bq.dataset} tables`, sub: html`<span class="tag">${bq.project}</span><span class="muted small">Names and sizes only</span>`, wide: true, body: html`<div data-slot="t"></div>` });
+  let tables;
+  try { tables = await api.get('/api/integrations/bigquery/tables'); } catch (err) { mount(dr.body, html`<div class="callout crit">${err.message}</div>`); return; }
+  const mapped = new Set(bq.map.kinds.map((k) => k.table));
+  new DataTable(dr.body.querySelector('[data-slot=t]'), {
+    id: 'bq-tables', rows: tables.map((t) => ({ ...t, id: t.table })), searchPlaceholder: 'Search tables',
+    onRowClick: (t) => openTable(t.table),
+    columns: [
+      { key: 'table', label: 'Table', render: (t) => html`<b>${t.table}</b>${mapped.has(t.table) ? html` <span class="pill pill-ok plain">mapped</span>` : ''}` },
+      { key: 'rows', label: 'Rows', num: true, render: (t) => (t.rows ?? '').toLocaleString() },
+      { key: 'columns', label: 'Columns', num: true },
+      { key: 'modified', label: 'Updated', render: (t) => (t.modified ? timeAgo(t.modified) : '') },
+      { key: 'type', label: 'Type', filter: true, hidden: true },
+    ],
+  });
+}
+
+async function openTable(name) {
+  const dr = openDrawer({ title: name, sub: html`<span class="muted small">Columns, and which AjaxOS field each one feeds</span>`, wide: true,
+    body: html`<div data-slot="cols"></div><div class="row" style="margin-top:12px"><button class="btn" data-preview>${raw(icon('eye', 15))}Preview 20 rows</button>
+      <span class="small muted">Recorded in the audit trail. Reading pages of a table costs nothing in BigQuery.</span></div><div data-slot="rows" style="margin-top:12px"></div>` });
+  let t;
+  try { t = await api.get(`/api/integrations/bigquery/tables/${encodeURIComponent(name)}`); } catch (err) { mount(dr.body, html`<div class="callout crit">${err.message}</div>`); return; }
+  new DataTable(dr.body.querySelector('[data-slot=cols]'), {
+    id: 'bq-cols', rows: t.columns.map((c) => ({ ...c, id: c.name })), searchPlaceholder: 'Search columns',
+    columns: [
+      { key: 'name', label: 'Column', render: (c) => html`<code class="env">${c.name}</code>` },
+      { key: 'type', label: 'Type', filter: true },
+      { key: 'mapped_to', label: 'Feeds AjaxOS', render: (c) => (c.mapped_to ? html`<span class="pill pill-ok plain">${c.mapped_to}</span>` : '') },
+      { key: 'description', label: 'Description' },
+    ],
+  });
+  dr.body.querySelector('[data-preview]').addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      const p = await api.get(`/api/integrations/bigquery/tables/${encodeURIComponent(name)}/preview`);
+      mount(dr.body.querySelector('[data-slot=rows]'), html`<div style="overflow:auto;max-height:420px"><table class="dt"><thead><tr>${p.columns.map((c) => html`<th>${c}</th>`)}</tr></thead>
+        <tbody>${p.rows.map((r) => html`<tr>${r.map((v) => html`<td class="small">${v === null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)}</td>`)}</tr>`)}</tbody></table></div>`);
+    } catch (err) { toast(err.message, 'crit', 7000); }
   });
 }
 

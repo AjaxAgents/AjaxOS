@@ -32,7 +32,8 @@ no OpenSSL; demo accounts only), printing and connectors are unavailable.
 1. Create the App Service (B1 or larger) from the container image, port 8000.
 2. App settings: `AJAXOS_SECRET_KEY` (long random string), `AJAXOS_SECURE_COOKIES=1`,
    `AJAXOS_DEMO_MODE=1` until the connectors are live, `AJAXOS_DATABASE_URL` (Azure Database for
-   PostgreSQL for production; the default SQLite file needs a mounted `/data` share).
+   PostgreSQL for production; the default SQLite file needs a mounted `/data` share). For CMiC data, the
+   read-only BigQuery settings in docs/BIGQUERY.md.
 3. Turn on **App Service Authentication -> Microsoft** so only Ajax / STO Microsoft 365 accounts
    reach the site at all (single sign-on in front of AjaxOS, no code change).
 4. Connector credentials go in App settings or Key Vault references - never in the repository.

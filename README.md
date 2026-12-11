@@ -42,14 +42,16 @@ Every company, person and number in demo mode is fictional.
 | **Look-Ahead** | 3- or 6-week day-by-day sheet grouped by company or area; update % complete inline. | P6 |
 | **Submittals** | Register with tabs, filters, grouping, column chooser. Each submittal is tied to the activity it feeds, so AjaxOS flags **"approval + lead time lands after the install date"**. Procurement timeline per item. | Procore + P6 |
 | **RFIs** | Register, create, answer & close, cost/schedule impact, critical-path warning. | Procore |
+| **Submittal & RFI Health** | Risk queue of open submittals and RFIs against the work they feed: latest safe submission date, review overdue, need-by passed (rules SRH-1..6), a 0-100 health index, saved weekly/monthly reviews with a trend, exceptions export, and CSV import to test a job's own logs. | Procore + P6 |
 | **Daily Log** | Weather, manpower, notes; work in progress, deliveries and inspections **fill themselves in** from the other tools; copy yesterday's crews. | Procore |
 | **Deliveries** | Gate board by hour; booking runs the **Granted delivery rules live as you type** (notice, gate hours, slot capacity, look-ahead, early arrival, size, duplicates). | AjaxOS (Granted rules) |
 | **Inspections** | Requests and results per project, pass rate, one-click links to each jurisdiction's portal; AHJ directory. | AjaxOS |
 | **Budget / Change Orders / Billing** | Job cost by cost code, change orders, month-end billing with the **BGI underbilling formulas worked out** for every figure. | CMiC |
 | **Underbilling** | Company month-end Adjusted Underbillings schedule (BGI rules S1-S6) with a data-check panel. | CMiC |
 | **Status Report** | One report from every system with **cross-system validation checks**; save frozen snapshots; print / PDF. | all |
+| **Monthly Scorecard** | The monthly IOR deliverables per project: tick, due dates, notes, history by month and a regional view of every project. Shows where AjaxOS already holds the proof (a saved health review or status report). Also on Project Home. | AjaxOS |
 | **Search** | `Ctrl K` (or `/`) jumps to any project, tool, submittal, RFI, activity or company. | all |
-| **Admin** | Integrations status (test / sync), users and roles, permission grid, audit trail of every change. | - |
+| **Admin** | Integrations status (test / sync), users and roles, permission grid, audit trail of every change. The CMiC data mart panel runs the **read-only checks (BQ-1..5)** and browses BigQuery tables. | - |
 
 Anything not built yet is in the menus with hazard tape: click it and you get the **Under Construction** popup.
 
@@ -101,6 +103,7 @@ Every code file starts with a plain-English ("explain it like I'm five") summary
 1. Turn demo mode off (`AJAXOS_DEMO_MODE=0`) and set a real `AJAXOS_SECRET_KEY`.
 2. Point `AJAXOS_DATABASE_URL` at Postgres / Azure SQL.
 3. Add connector credentials (see `.env.example`) - each connector shows "Connected" on the Integrations page.
+   CMiC comes from Ajax's Google BigQuery data mart, **read-only**: setup and the four locks are in [docs/BIGQUERY.md](docs/BIGQUERY.md).
 4. Put it behind HTTPS and Microsoft Entra ID sign-in (on the roadmap) and set `AJAXOS_SECURE_COOKIES=1`.
 
 ## This repository is public

@@ -1,0 +1,56 @@
+{
+  "_about": "Example AjaxOS field map for the CMiC data mart in BigQuery. Every table and column name below is a PLACEHOLDER: replace them with the real names from bigquery_schema.json (scripts/bigquery_schema.py), save the result on the server as data/bigquery_map.json (or wherever AJAXOS_BIGQUERY_MAP points), then press 'Run read-only checks' on the Integrations page. Remove any section you don't need. Allowed AjaxOS fields for each section are listed on that page.",
+  "projects": {
+    "table": "DIM_PROJECT",
+    "job_column": "JOB_CODE",
+    "fields": {
+      "name": "JOB_NAME",
+      "client": "OWNER_NAME",
+      "contract_value_cents": "REVISED_CONTRACT_AMOUNT",
+      "start_date": "JOB_START_DATE",
+      "contract_completion": "CONTRACT_COMPLETION_DATE",
+      "project_manager": "PROJECT_MANAGER_NAME"
+    }
+  },
+  "budget": {
+    "table": "FACT_JOB_COST",
+    "job_column": "JOB_CODE",
+    "money_unit": "dollars",
+    "fields": {
+      "cost_code": "COST_CODE",
+      "description": "COST_CODE_DESCRIPTION",
+      "original_cents": "ORIGINAL_BUDGET",
+      "approved_changes_cents": "APPROVED_BUDGET_CHANGES",
+      "committed_cents": "COMMITTED_COST",
+      "cost_to_date_cents": "ACTUAL_COST_TO_DATE",
+      "projected_cents": "PROJECTED_FINAL_COST"
+    }
+  },
+  "change_orders": {
+    "table": "FACT_CHANGE_ORDER",
+    "job_column": "JOB_CODE",
+    "fields": {
+      "number": "CHANGE_ORDER_NUMBER",
+      "title": "CHANGE_ORDER_DESCRIPTION",
+      "status": "CHANGE_ORDER_STATUS",
+      "amount_cents": "CHANGE_ORDER_AMOUNT",
+      "created": "CREATED_DATE",
+      "approved": "APPROVED_DATE"
+    }
+  },
+  "billing": {
+    "table": "FACT_BILLING_MONTHLY",
+    "job_column": "JOB_CODE",
+    "fields": {
+      "period_end": "PERIOD_END_DATE",
+      "contract_value_cents": "CONTRACT_VALUE",
+      "cost_to_date_cents": "COST_TO_DATE",
+      "billed_to_date_cents": "BILLED_TO_DATE",
+      "ar_paid_cents": "AR_PAID",
+      "ar_outstanding_cents": "AR_OUTSTANDING",
+      "ap_paid_voucher_cents": "AP_PAID_VOUCHER",
+      "ap_paid_non_voucher_cents": "AP_PAID_NON_VOUCHER",
+      "ap_outstanding_cents": "AP_OUTSTANDING"
+    }
+  }
+}
