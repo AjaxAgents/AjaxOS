@@ -60,6 +60,9 @@ flowchart LR
 - Project data: admins/executives see all projects; everyone else only their teams (`ProjectMember`). Unknown or
   forbidden projects both answer 404.
 - Job-cost figures are stripped from responses for roles without Budget access.
+- CMiC data (Underbilling, CMiC Data, My CMiC Jobs) has a second lock on top of the role: the tool's `gate="cmic"` in the
+  registry lets only people whose sign-in email is at an `AJAXOS_CMIC_EMAIL_DOMAINS` domain (exact match) through, unless
+  an admin sets them to Always/Never. Menus and route guards both use `registry.user_allows`, so they can't disagree.
 - Every write is recorded in the audit trail (Users & Permissions page).
 - Roadmap: Microsoft Entra ID single sign-on with group -> role mapping; Azure Key Vault for connector secrets.
 

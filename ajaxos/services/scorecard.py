@@ -61,6 +61,7 @@ def ensure_items(db: Session) -> None:
 
 
 def month_bounds(month: str) -> tuple[date, date]:
+    """The first and last day of a month like '2026-12'."""
     y, m = (int(x) for x in month.split("-"))
     return date(y, m, 1), date(y, m, calendar.monthrange(y, m)[1])
 

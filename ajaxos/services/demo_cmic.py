@@ -34,6 +34,7 @@ SPLIT = [("02", "GC's", 0.14), ("03", "GR's", 0.06), ("04", "Trades", 0.70), ("0
 
 
 def _month_ends(today: date, n: int) -> list[date]:
+    """The last n month-ends before today, oldest first (the demo's three months of CMiC exports)."""
     out, d = [], today.replace(day=1) - timedelta(days=1)
     while len(out) < n:
         out.append(d)
@@ -83,6 +84,8 @@ def record(code: str, name: str, px: str, area: str, start: date, month_end: dat
 
 
 def build(db: Session, today: date) -> dict[date, list[dict]]:
+    """Make fictional CMiC month-end exports for the demo: the demo projects plus made-up jobs, with a few planted data
+    errors so the checks have something to catch. Same every time (fixed random seed)."""
     rng = random.Random(4242)
     month_ends = _month_ends(today, 3)
     out: dict[date, list[dict]] = {m: [] for m in month_ends}

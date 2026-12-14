@@ -20,6 +20,10 @@ import { DataTable } from '../ui/table.js';
 
 const TONE = { Approved: 'ok', 'Needs review': 'warn', Rejected: 'crit', Arrived: 'done', 'No-show': 'crit', Cancelled: 'done' };
 
+/**
+ * The Deliveries page: a day's gate-by-hour board and list, booking with the delivery rules checked live, and
+ * approve/arrived buttons.
+ */
 export async function render(ctx) {
   const pid = ctx.project.id;
   const write = can('deliveries', 'write');
@@ -106,6 +110,7 @@ export async function render(ctx) {
   };
   draw();
 
+  /** A delivery's drawer: its details, the rule checks and status buttons. */
   function openItem(id) {
     const x = data.deliveries.find((d) => d.id === id);
     if (!x) return;

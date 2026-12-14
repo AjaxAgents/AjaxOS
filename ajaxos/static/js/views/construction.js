@@ -9,6 +9,7 @@ import { pageHead } from '../shell/page.js';
 import { sourceLabel } from '../shell/shell.js';
 import { icon } from '../ui/icons.js';
 
+/** The page for a tool that isn't built yet: what it will do, where its data will come from, and the hazard tape. */
 export function render(ctx) {
   const t = ctx.tool;
   mount(ctx.main, html`<div class="page">

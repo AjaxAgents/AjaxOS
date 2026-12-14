@@ -19,6 +19,7 @@ import { openDrawer, toast } from '../ui/overlay.js';
 const STATUSES = ['Draft', 'Requested', 'Scheduled', 'Passed', 'Partial', 'Failed', 'Cancelled'];
 const DISCIPLINES = ['Building', 'Electrical', 'Plumbing', 'Mechanical', 'Fire', 'Site'];
 
+/** The Inspections page: a project's inspections with their status and AHJ portal link, plus request/schedule/result actions. */
 export async function render(ctx) {
   const pid = ctx.project.id;
   const write = can('inspections', 'write');

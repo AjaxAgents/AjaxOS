@@ -18,6 +18,7 @@ import { icon } from '../ui/icons.js';
 import { openDrawer } from '../ui/overlay.js';
 import { DataTable } from '../ui/table.js';
 
+/** Add up one column across rows. */
 const sum = (rows, k) => rows.reduce((t, r) => t + (r[k] || 0), 0);
 
 // ---------------------------------------------------------------------------- budget

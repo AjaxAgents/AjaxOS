@@ -44,6 +44,10 @@ DEMO_USERS = [
     ("sam.whitfield@ajaxbuilding.com", "Sam Whitfield", "Project Engineer", "viewer"),
 ]
 
+# Someone from outside the company (an owner's rep on one project): shows that CMiC data stays hidden
+# from anyone without a company email, whatever their role.
+DEMO_GUEST = ("jordan.lee@harborpoint-owner.example.com", "Jordan Lee", "Owner's Representative (outside company)", "viewer")
+
 # trade -> (company, city)
 TRADES = {
     "General Conditions": ("Ajax Building Company", "Tallahassee"),
@@ -98,6 +102,8 @@ AHJS = [
 
 @dataclass
 class ProjectSpec:
+    """The recipe for one fictional demo project: number, name, client, sector, address, stage, value, start date and how
+    far along it is."""
     number: str
     name: str
     client: str
@@ -136,6 +142,7 @@ PROJECTS = [
 
 @dataclass
 class T:
+    """One activity in the demo schedule template: key, name, WBS area, duration, trade and the activities it follows."""
     key: str
     name: str
     wbs: str
@@ -218,6 +225,7 @@ def schedule_template(floors: int) -> list[T]:
 
 
 def _links(rows: list[T]) -> list[tuple[str, str, str, int]]:
+    """The template's 'follows' lists turned into links (predecessor, successor, type, lag)."""
     out = []
     for r in rows:
         for p in r.preds:
@@ -417,10 +425,12 @@ def _smoothstep(x: float) -> float:
 
 
 def _person(rng: random.Random) -> str:
+    """A made-up person's name for demo data."""
     return f"{rng.choice(FIRST)} {rng.choice(LAST)}"
 
 
 def _phone(rng: random.Random) -> str:
+    """A made-up 555 phone number for demo data."""
     return f"({rng.randint(200, 989)}) 555-{rng.randint(1000, 9999)}"
 
 
@@ -475,6 +485,8 @@ def seed_demo(db: Session, today: date | None = None) -> bool:
 
 
 def _seed_project(db, rng, spec: ProjectSpec, today, users, companies, ahjs) -> None:
+    """Build one complete demo project: schedule with CPM dates, submittals, RFIs, daily logs, deliveries, inspections,
+    budget, change orders and billing months - all fictional, all consistent with each other."""
     start = today + timedelta(days=spec.start_offset)
     while start.weekday() >= 5:
         start += timedelta(days=1)
@@ -553,6 +565,7 @@ def _seed_project(db, rng, spec: ProjectSpec, today, users, companies, ahjs) -> 
         db.add(act)
 
     def act_start(key: str) -> date | None:
+        """When a template activity starts (actual if it has started, otherwise planned)."""
         a = acts.get(key)
         return (a.actual_start or a.early_start) if a else None
 
@@ -828,3 +841,22 @@ def _seed_project(db, rng, spec: ProjectSpec, today, users, companies, ahjs) -> 
         for u, title, body, link, kind in notes:
             db.add(Notification(user_id=u.id, project_id=pid, title=title, body=body, link=link, kind=kind,
                                 created_at=datetime.combine(today, time(12, rng.randint(0, 59)), tzinfo=UTC)))
+
+
+def ensure_demo_guest(db: Session) -> bool:
+    """Add the outside-company demo account (and put it on the first project's team) if it isn't there yet.
+
+    Runs on every demo start-up, so databases made before this account existed get it too.
+    """
+    email, name, title, role = DEMO_GUEST
+    if db.exec(select(User).where(User.email == email)).first() is not None or db.exec(select(User)).first() is None:
+        return False
+    u = User(email=email, name=name, title=title, role=role, password_hash=hash_password(DEMO_PASSWORD))
+    db.add(u)
+    db.flush()
+    first = db.exec(select(Project).order_by(Project.id)).first()
+    if first is not None:
+        db.add(ProjectMember(project_id=first.id, user_id=u.id))
+    db.commit()
+    return True
+

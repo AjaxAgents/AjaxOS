@@ -27,6 +27,8 @@ READ_ONLY_SCOPE = "https://www.googleapis.com/auth/bigquery.readonly"
 
 
 def main() -> int:
+    """List the dataset's tables and columns (names and types only, never data) into a JSON file, using the same read-
+    only client as the server."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--project", required=True, help="Google Cloud project that holds the dataset")
     ap.add_argument("--dataset", required=True, help="the dataset (e.g. the CMiC data mart)")

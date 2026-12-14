@@ -24,10 +24,13 @@ router = APIRouter(prefix="/api/projects/{pid}", tags=["project management"])
 
 
 def _acts(db: Session, pid: int) -> dict[int, Activity]:
+    """Every activity in a project's schedule, by id - so submittals and RFIs can show the work they feed."""
     return {a.id: a for a in db.exec(select(Activity).where(Activity.project_id == pid)).all()}
 
 
 def submittal_out(s: Submittal, acts: dict[int, Activity], d: date) -> dict:
+    """One submittal ready for the page: its fields plus the work it feeds, its procurement risk, and whether it's
+    overdue to submit or late back from design."""
     act = acts.get(s.activity_id) if s.activity_id else None
     risk = procurement_risk(s, act, d)
     overdue = s.status in ("Draft", "Open", "Revise & Resubmit") and s.submit_by is not None and s.submit_by < d
@@ -47,6 +50,7 @@ def submittal_out(s: Submittal, acts: dict[int, Activity], d: date) -> dict:
 
 @router.get("/submittals")
 def list_submittals(pid: int, user: User = Depends(require("submittals")), db: Session = Depends(get_session)) -> list[dict]:
+    """A project's submittal register, by spec section."""
     load_project(db, user, pid)
     acts, d = _acts(db, pid), today()
     subs = db.exec(select(Submittal).where(Submittal.project_id == pid).order_by(Submittal.spec_section, Submittal.number)).all()
@@ -55,6 +59,7 @@ def list_submittals(pid: int, user: User = Depends(require("submittals")), db: S
 
 @router.get("/submittals/{sid}")
 def get_submittal(pid: int, sid: int, user: User = Depends(require("submittals")), db: Session = Depends(get_session)) -> dict:
+    """One submittal with its linked activity and risk."""
     load_project(db, user, pid)
     s = db.get(Submittal, sid)
     if s is None or s.project_id != pid:
@@ -63,6 +68,8 @@ def get_submittal(pid: int, sid: int, user: User = Depends(require("submittals")
 
 
 class SubmittalBody(BaseModel):
+    """What creating or editing a submittal sends (spec section, title, type, status, dates, lead time, linked
+    activity...)."""
     spec_section: Optional[str] = None
     title: Optional[str] = None
     kind: Optional[str] = None
@@ -84,6 +91,7 @@ EDITABLE_SUB = set(SubmittalBody.model_fields)
 @router.post("/submittals")
 def create_submittal(pid: int, body: SubmittalBody, user: User = Depends(require("submittals", "write")),
                      db: Session = Depends(get_session)) -> dict:
+    """Add a submittal. It gets the next number in its spec section, and the change is audited."""
     load_project(db, user, pid)
     if not body.title or not body.spec_section:
         raise HTTPException(422, "A submittal needs a spec section and a title.")
@@ -110,6 +118,7 @@ def create_submittal(pid: int, body: SubmittalBody, user: User = Depends(require
 @router.patch("/submittals/{sid}")
 def update_submittal(pid: int, sid: int, body: SubmittalBody, user: User = Depends(require("submittals", "write")),
                      db: Session = Depends(get_session)) -> dict:
+    """Change a submittal (status, dates, who has it...). Each changed field goes in the audit trail."""
     load_project(db, user, pid)
     s = db.get(Submittal, sid)
     if s is None or s.project_id != pid:
@@ -133,6 +142,8 @@ def update_submittal(pid: int, sid: int, body: SubmittalBody, user: User = Depen
 
 
 def rfi_out(r: RFI, acts: dict[int, Activity], d: date) -> dict:
+    """One RFI ready for the page: its fields plus the work it affects, how many days it has been open and whether it's
+    overdue."""
     act = acts.get(r.activity_id) if r.activity_id else None
     return row(r, activity_code=act.code if act else None, activity_name=act.name if act else None,
                activity_critical=act.is_critical if act else False,
@@ -142,6 +153,7 @@ def rfi_out(r: RFI, acts: dict[int, Activity], d: date) -> dict:
 
 @router.get("/rfis")
 def list_rfis(pid: int, user: User = Depends(require("rfis")), db: Session = Depends(get_session)) -> list[dict]:
+    """A project's RFIs, newest first."""
     load_project(db, user, pid)
     acts, d = _acts(db, pid), today()
     return [rfi_out(r, acts, d) for r in db.exec(select(RFI).where(RFI.project_id == pid).order_by(RFI.number.desc())).all()]
@@ -149,6 +161,7 @@ def list_rfis(pid: int, user: User = Depends(require("rfis")), db: Session = Dep
 
 @router.get("/rfis/{rid}")
 def get_rfi(pid: int, rid: int, user: User = Depends(require("rfis")), db: Session = Depends(get_session)) -> dict:
+    """One RFI with the work it affects."""
     load_project(db, user, pid)
     r = db.get(RFI, rid)
     if r is None or r.project_id != pid:
@@ -157,6 +170,8 @@ def get_rfi(pid: int, rid: int, user: User = Depends(require("rfis")), db: Sessi
 
 
 class RFIBody(BaseModel):
+    """What creating or editing an RFI sends (subject, question, answer, status, who has it, due date, cost/schedule
+    impact...)."""
     subject: Optional[str] = None
     question: Optional[str] = None
     answer: Optional[str] = None
@@ -179,6 +194,7 @@ EDITABLE_RFI = set(RFIBody.model_fields)
 
 @router.post("/rfis")
 def create_rfi(pid: int, body: RFIBody, user: User = Depends(require("rfis", "write")), db: Session = Depends(get_session)) -> dict:
+    """Ask a new RFI: it gets the next number, today's date and your name."""
     load_project(db, user, pid)
     if not body.subject:
         raise HTTPException(422, "An RFI needs a subject.")
@@ -197,6 +213,7 @@ def create_rfi(pid: int, body: RFIBody, user: User = Depends(require("rfis", "wr
 
 @router.patch("/rfis/{rid}")
 def update_rfi(pid: int, rid: int, body: RFIBody, user: User = Depends(require("rfis", "write")), db: Session = Depends(get_session)) -> dict:
+    """Change an RFI (answer it, close it...). Closing fills in today's date; each change is audited."""
     load_project(db, user, pid)
     r = db.get(RFI, rid)
     if r is None or r.project_id != pid:

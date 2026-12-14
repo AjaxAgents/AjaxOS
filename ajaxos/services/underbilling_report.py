@@ -88,6 +88,7 @@ def cents(v: Any) -> int:
 
 
 def text(v: Any) -> str:
+    """Any cell as trimmed text ('' for empty)."""
     return "" if v is None else str(v).strip()
 
 
@@ -173,6 +174,8 @@ def categorize(sub_code: str, sub_name: str, job_code: str) -> str:
 
 @dataclass
 class Job:
+    """One job from CMiC's month-end export: who and where (BU, PX, region...), every money figure in cents, its sub-
+    jobs, and which data checks (E1-E7, P1-P2) it passes."""
     code: str
     name: str = ""
     bu: str = ""
@@ -211,11 +214,14 @@ class Job:
     checks: dict[str, bool] = field(default_factory=dict)
 
     def as_dict(self) -> dict:
+        """The job's fields as plain data."""
         return dict(self.__dict__)
 
 
 @dataclass
 class Export:
+    """One whole month-end export read in: every job, the same jobs by code, any problems reading it, its month-end, and
+    the AP calculation dates seen."""
     jobs: list[Job]
     by_code: dict[str, Job]
     problems: list[str]
@@ -239,6 +245,8 @@ def _sub_entries(raw: Any) -> list[list]:
 
 
 def parse_subjobs(raw: Any, job_code: str, problems: list[str]) -> list[dict]:
+    """Read a job's SUBJOB_DETAIL column (BigQuery's JSON list of sub-jobs) into rows with money in cents. Notes a
+    problem instead of crashing if it can't be read."""
     try:
         entries = _sub_entries(raw)
     except (ValueError, TypeError, AttributeError):
@@ -267,10 +275,12 @@ def parse_subjobs(raw: Any, job_code: str, problems: list[str]) -> list[dict]:
 
 
 def _near(a: int, b: int) -> bool:
+    """Are two cent amounts within the 2-cent rounding tolerance the identity checks allow?"""
     return abs(a - b) <= IDENTITY_TOLERANCE_CENTS
 
 
 def _sum_subs(job: Job, key: str) -> int:
+    """Add up one figure across a job's sub-jobs."""
     return sum(s[key] for s in job.subs)
 
 
@@ -349,6 +359,7 @@ def parse_records(records: list[dict], header: list[str] | None = None) -> Expor
 
 
 def _int(v: Any) -> int:
+    """A number rounded half-up to a whole number, exactly the way BGI's JavaScript does (so both give identical cents)."""
     try:
         n = float(v) if v not in (None, "") else 0.0
         return int(math.floor(n + 0.5)) if math.isfinite(n) else 0
@@ -403,6 +414,7 @@ CHECK_TEXT = {
 
 
 def _whole_dollars(v: Any) -> int:
+    """Read a whole-dollar amount from the issued schedule's text ('$1,234', '(1,234)' for negatives, '-' for zero)."""
     t = text(v)
     if t in ("", "-"):
         return 0
@@ -491,6 +503,7 @@ def schedule_from_exports(current: Export, as_of: str, prior: Export | None = No
 
 
 def _add(a: list[int], b: list[int]) -> list[int]:
+    """Add two lists of numbers position by position."""
     return [x + y for x, y in zip(a, b)]
 
 
@@ -578,6 +591,7 @@ def summarize_checks(exp: Export, lines: list[dict]) -> list[dict]:
 def worked(job: Job) -> list[dict]:
     """Every formula for one job with the numbers filled in, and whether the file agreed."""
     def m(c: int | None) -> str:
+        """Cents shown as money with two decimals for the worked formulas ('$1,234.56', '-$7.00')."""
         return "—" if c is None else ("-" if c < 0 else "") + f"${abs(c) / 100:,.2f}"
     pct = f"{job.cash_pct * 100:.2f}%" if job.cash_pct is not None else "blank (no contract value)"
     rows = [

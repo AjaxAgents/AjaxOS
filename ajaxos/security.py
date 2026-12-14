@@ -25,7 +25,7 @@ from sqlmodel import Session, select
 from .config import settings
 from .db import get_session
 from .models import LoginSession, Project, ProjectMember, User, utcnow
-from .registry import allows
+from .registry import allows, user_allows
 
 COOKIE_NAME = "ajaxos_session"
 
@@ -88,13 +88,18 @@ def current_user(request: Request, db: Session = Depends(get_session)) -> User:
 
 
 def require(tool_id: str, level: str = "read"):
-    """Build a guard: the request continues only if the user's role allows `level` on `tool_id`.
+    """Build a guard: the request continues only if the user's role allows `level` on `tool_id`
+    and they pass the tool's extra lock, if it has one (registry.gate_open: CMiC data needs a company email).
 
     Usage on a route:  user: User = Depends(require("submittals", "write"))
     """
 
     def guard(user: User = Depends(current_user)) -> User:
-        if not allows(user.role, tool_id, level):
+        """The check FastAPI runs before the route: is this person's role allowed this level on this tool, and are they
+        past the tool's extra lock? If not, a clear 403 saying which."""
+        if not user_allows(user, tool_id, level):
+            if allows(user.role, tool_id, level):  # the role is fine; the tool's extra lock isn't
+                raise HTTPException(status_code=403, detail="CMiC data is only for people signed in with an Ajax company email.")
             raise HTTPException(status_code=403, detail="Your role does not have access to this tool.")
         return user
 

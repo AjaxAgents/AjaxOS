@@ -50,6 +50,9 @@ class User(SQLModel, table=True):
     password_hash: str
     is_active: bool = True
     created_at: datetime = Field(default_factory=utcnow)
+    # Who may see CMiC data: "auto" = yes when the email is on a company domain (config.cmic_email_domains),
+    # "always" / "never" = an admin's decision for this one person.
+    cmic_access: str = "auto"
 
 
 class LoginSession(SQLModel, table=True):
@@ -548,4 +551,20 @@ class IssuedSchedule(SQLModel, table=True):
     loaded_by: str = ""
     csv_text: str = ""
     active: bool = True
+
+
+class CmicReport(SQLModel, table=True):
+    """A report someone built on the My CMiC Jobs page: which jobs, which month-end, which sections.
+
+    Only its owner sees it. The figures are rebuilt from the stored CMiC exports each time it is
+    opened, so a report always shows what CMiC said for that month-end.
+    """
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    title: str
+    as_of: date
+    job_codes: Any = Field(default=None, sa_column=Column(JSON))  # ["24031", "25008", ...]
+    sections: Any = Field(default=None, sa_column=Column(JSON))  # ["summary", "jobs", "ap", "subjobs", "trend"]
+    created_at: datetime = Field(default_factory=utcnow)
 

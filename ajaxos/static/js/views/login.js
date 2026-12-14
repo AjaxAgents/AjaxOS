@@ -10,6 +10,7 @@ import { api } from '../core/api.js';
 import { html, mount, raw } from '../core/dom.js';
 import { icon } from '../ui/icons.js';
 
+/** The sign-in screen: email and password, and in demo mode a one-click list of demo people to try each role. */
 export async function render(root, onSignedIn) {
   let demo = [];
   try { demo = await api.get('/api/auth/demo-accounts'); } catch { /* not in demo mode */ }

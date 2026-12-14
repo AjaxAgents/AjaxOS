@@ -203,6 +203,7 @@ const WIDGETS = {
   },
 };
 
+/** A small 'nothing here' message with an icon, for an empty widget. */
 function empty(text, ic = 'circle-dot') {
   return html`<div class="empty small">${raw(icon(ic, 22))}<span>${text}</span></div>`;
 }

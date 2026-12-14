@@ -24,6 +24,7 @@ import { DataTable } from '../ui/table.js';
 const MODE = { live: ['Connected', 'pill-ok'], demo: ['Demo data', 'pill-warn'], off: ['Not connected', 'pill-crit'] };
 const LOGO = { procore: 'hammer', p6: 'chart-gantt', outbuild: 'calendar-range', cmic: 'landmark' };
 
+/** The Integrations page: each outside system's status, its last sync runs, Test and Sync buttons, and the BigQuery panel. */
 export async function renderIntegrations(ctx) {
   const [list, bq] = await Promise.all([api.get('/api/integrations'), api.get('/api/integrations/bigquery')]);
   if (!ctx.isCurrent()) return;
@@ -75,6 +76,7 @@ export async function renderIntegrations(ctx) {
   });
 }
 
+/** The BigQuery panel: its settings, the four read-only locks and whether each passed, and buttons to browse the CMiC tables. */
 function bigQueryPanel(bq) {
   const done = bq.report ? Object.fromEntries(bq.report.checks.map((c) => [c.id, c])) : {};
   const setting = (label, value) => html`<div class="kv-row"><span class="muted">${label}</span><b>${value || html`<span class="t-crit">Not set</span>`}</b></div>`;
@@ -113,6 +115,7 @@ function bigQueryPanel(bq) {
     </div></section>`;
 }
 
+/** A drawer listing the CMiC dataset's tables (names and sizes only). */
 async function browseTables(bq) {
   const dr = openDrawer({ title: `${bq.dataset} tables`, sub: html`<span class="tag">${bq.project}</span><span class="muted small">Names and sizes only</span>`, wide: true, body: html`<div data-slot="t"></div>` });
   let tables;
@@ -131,6 +134,7 @@ async function browseTables(bq) {
   });
 }
 
+/** A drawer with one table's columns and which AjaxOS field each feeds, plus a 20-row preview button (audited). */
 async function openTable(name) {
   const dr = openDrawer({ title: name, sub: html`<span class="muted small">Columns, and which AjaxOS field each one feeds</span>`, wide: true,
     body: html`<div data-slot="cols"></div><div class="row" style="margin-top:12px"><button class="btn" data-preview>${raw(icon('eye', 15))}Preview 20 rows</button>
@@ -156,6 +160,10 @@ async function openTable(name) {
   });
 }
 
+/**
+ * The Users & Permissions page: everyone's role and CMiC access (admins can change both), the role-by-tool grid, and the
+ * audit trail.
+ */
 export async function renderUsers(ctx) {
   const [u, perms, audit] = await Promise.all([api.get('/api/users'), api.get('/api/meta/permissions'), api.get('/api/audit')]);
   if (!ctx.isCurrent()) return;
@@ -168,7 +176,7 @@ export async function renderUsers(ctx) {
     <section class="panel" style="margin-top:14px"><div class="panel-head">${raw(icon('shield-check', 17))}<h3>What each role can do</h3>
       <span class="small muted right">R = read, W = write, A = admin. Set in ajaxos/registry.py.</span></div>
       <div style="overflow:auto"><table class="dt perm"><thead><tr><th>Tool</th>${perms.roles.map((r) => html`<th class="c" title="${r.blurb}">${r.label}</th>`)}</tr></thead><tbody>
-        ${perms.tools.map((t) => html`<tr><td>${t.name}${t.status !== 'live' ? html` <span class="muted small">(under construction)</span>` : ''}</td>${perms.roles.map((r) => {
+        ${perms.tools.map((t) => html`<tr><td>${t.name}${t.status !== 'live' ? html` <span class="muted small">(under construction)</span>` : ''}${t.gate === 'cmic' ? html` <span class="pill plain" title="Also needs a company email (${u.cmic_domains.join(', ')}) or an admin's Always">company email</span>` : ''}</td>${perms.roles.map((r) => {
           const v = perms.grid[r.id][t.id];
           return html`<td class="c"><span class="lvl lvl-${v}">${lvl[v]}</span></td>`;
         })}</tr>`)}</tbody></table></div></section>
@@ -182,12 +190,26 @@ export async function renderUsers(ctx) {
       { key: 'email', label: 'Email' },
       { key: 'title', label: 'Title' },
       { key: 'role', label: 'Role', filter: true, render: (x) => html`<select class="select input-sm" data-role="${x.id}" style="width:180px" ${x.id === state.user.id ? 'disabled' : ''}>${u.roles.map((r) => html`<option value="${r.id}" ${r.id === x.role ? 'selected' : ''}>${r.label}</option>`)}</select>` },
+      { key: 'cmic_ok', label: 'CMiC data', filter: true, value: (x) => (x.cmic_ok ? 'Can see' : 'Blocked'),
+        render: (x) => html`<div class="row" style="gap:8px"><select class="select input-sm" data-cmic="${x.id}" style="width:150px" aria-label="CMiC data access for ${x.name}">
+          ${[['auto', 'By email domain'], ['always', 'Always'], ['never', 'Never']].map(([v, l]) => html`<option value="${v}" ${v === x.cmic_access ? 'selected' : ''}>${l}</option>`)}</select>
+          ${x.cmic_ok ? html`<span class="pill pill-ok plain">Can see</span>` : html`<span class="pill plain">Blocked</span>`}</div>` },
     ],
   });
   page.addEventListener('change', async (e) => {
     const s = e.target.closest('[data-role]');
-    if (!s) return;
-    try { const r = await api.patch(`/api/users/${s.dataset.role}`, { role: s.value }); toast(`${r.name} is now ${r.role_label}`, 'ok'); } catch (err) { toast(err.message, 'crit'); }
+    const c = e.target.closest('[data-cmic]');
+    if (s) {
+      try { const r = await api.patch(`/api/users/${s.dataset.role}`, { role: s.value }); toast(`${r.name} is now ${r.role_label}`, 'ok'); } catch (err) { toast(err.message, 'crit'); }
+    }
+    if (c) {
+      try {
+        const r = await api.patch(`/api/users/${c.dataset.cmic}`, { cmic_access: c.value });
+        toast(`${r.name} ${r.cmic_ok ? 'can now see' : 'can no longer see'} CMiC data.`, r.cmic_ok ? 'ok' : 'warn');
+        Object.assign(u.users.find((x) => x.id === r.id), r);
+        mount(c.closest('td'), html`<div class="row" style="gap:8px">${c}${r.cmic_ok ? html`<span class="pill pill-ok plain">Can see</span>` : html`<span class="pill plain">Blocked</span>`}</div>`);
+      } catch (err) { toast(err.message, 'crit'); }
+    }
   });
   new DataTable(page.querySelector('[data-slot=audit]'), {
     id: 'audit', rows: audit, search: true, emptyText: 'No changes yet. Edit something and it shows up here.',

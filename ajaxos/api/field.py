@@ -47,6 +47,8 @@ def list_logs(pid: int, start: Optional[date] = None, end: Optional[date] = None
 
 @router.get("/projects/{pid}/daily-logs/{day}")
 def get_log(pid: int, day: date, user: User = Depends(require("daily_log")), db: Session = Depends(get_session)) -> dict:
+    """One day's daily log for a project, with the deliveries, inspections and scheduled work for that day pulled in
+    automatically."""
     load_project(db, user, pid)
     lg = db.exec(select(DailyLog).where(DailyLog.project_id == pid, DailyLog.log_date == day)).first()
     crew = db.exec(select(ManpowerEntry).where(ManpowerEntry.log_id == lg.id)).all() if lg else []
@@ -69,6 +71,7 @@ def get_log(pid: int, day: date, user: User = Depends(require("daily_log")), db:
 
 
 class CrewRow(BaseModel):
+    """One line of the manpower table: which company, trade, how many workers, how many hours, where."""
     company: str
     trade: str = ""
     workers: int = Field(ge=0, le=2000)
@@ -78,6 +81,7 @@ class CrewRow(BaseModel):
 
 
 class LogBody(BaseModel):
+    """What saving a daily log sends: weather, notes, safety notes, delays, status and the manpower rows."""
     weather: Optional[dict] = None
     notes: str = ""
     safety_notes: str = ""
@@ -119,6 +123,8 @@ ZONES = ["Laydown A", "Laydown B", "Hoist - North", "Roof (crane)"]
 
 
 def _lookahead(db: Session, pid: int) -> dict[int, dict]:
+    """The unfinished activities starting in the next six weeks - the work a delivery can be tied to (rule R05 needs
+    this)."""
     d = today()
     acts = db.exec(select(Activity).where(Activity.project_id == pid, Activity.is_milestone == False, Activity.actual_finish == None)).all()  # noqa: E711,E712
     return {a.id: {"code": a.code, "name": a.name, "start": a.actual_start or a.early_start, "finish": a.early_finish,
@@ -129,6 +135,7 @@ def _lookahead(db: Session, pid: int) -> dict[int, dict]:
 @router.get("/projects/{pid}/deliveries")
 def list_deliveries(pid: int, start: Optional[date] = None, end: Optional[date] = None, user: User = Depends(require("deliveries")),
                     db: Session = Depends(get_session)) -> dict:
+    """Deliveries booked between two dates (by default last week to two weeks out), each with the activity it feeds."""
     load_project(db, user, pid)
     start = start or today() - timedelta(days=7)
     end = end or today() + timedelta(days=14)
@@ -147,6 +154,8 @@ def list_deliveries(pid: int, start: Optional[date] = None, end: Optional[date] 
 
 
 class DeliveryBody(BaseModel):
+    """What a delivery booking sends: company, material, gate, date, time slot, pallets, site contact and the activity
+    it's for."""
     company: str = ""
     material: str = ""
     gate: str = "Gate 1"
@@ -162,6 +171,8 @@ class DeliveryBody(BaseModel):
 
 
 def _check(db: Session, pid: int, body: DeliveryBody, ignore_id: int | None = None) -> dict:
+    """Run the Granted delivery rules (services/deliveries.py) on a booking against every other booking and the look-
+    ahead, and say approve / review / reject and why."""
     existing = [{"gate": d.gate, "delivery_date": d.delivery_date, "slot_start": d.slot_start, "company": d.company,
                  "activity_id": d.activity_id, "status": d.status}
                 for d in db.exec(select(Delivery).where(Delivery.project_id == pid)).all() if d.id != ignore_id]
@@ -181,6 +192,8 @@ def check_delivery(pid: int, body: DeliveryBody, user: User = Depends(require("d
 @router.post("/projects/{pid}/deliveries")
 def book_delivery(pid: int, body: DeliveryBody, user: User = Depends(require("deliveries", "write")),
                   db: Session = Depends(get_session)) -> dict:
+    """Book a delivery: run the delivery rules first, save it with their verdict as its status, and note it in the audit
+    trail."""
     load_project(db, user, pid)
     result = _check(db, pid, body)
     h = int(body.slot_start[:2])
@@ -198,12 +211,15 @@ def book_delivery(pid: int, body: DeliveryBody, user: User = Depends(require("de
 
 
 class DeliveryStatusBody(BaseModel):
+    """The new status for a delivery (Approved, Rejected, Arrived, No-show...)."""
     status: str
 
 
 @router.patch("/projects/{pid}/deliveries/{did}")
 def set_delivery_status(pid: int, did: int, body: DeliveryStatusBody, user: User = Depends(require("deliveries", "write")),
                         db: Session = Depends(get_session)) -> dict:
+    """Change a delivery's status (approve it, mark it arrived...). Only known statuses are accepted, and the change is
+    audited."""
     load_project(db, user, pid)
     d = db.get(Delivery, did)
     if d is None or d.project_id != pid:
@@ -222,10 +238,12 @@ def set_delivery_status(pid: int, did: int, body: DeliveryStatusBody, user: User
 
 @router.get("/ahj")
 def list_ahj(user: User = Depends(current_user), db: Session = Depends(get_session)) -> list[dict]:
+    """Every building department (AHJ) with its inspection-scheduling portal link."""
     return [a.model_dump() for a in db.exec(select(AHJ).order_by(AHJ.name)).all()]
 
 
 class AHJBody(BaseModel):
+    """What editing an AHJ sends: name, jurisdiction, portal link, phone and notes."""
     name: Optional[str] = None
     jurisdiction: Optional[str] = None
     portal_url: Optional[str] = None
@@ -235,6 +253,7 @@ class AHJBody(BaseModel):
 
 @router.patch("/ahj/{aid}")
 def update_ahj(aid: int, body: AHJBody, user: User = Depends(require("inspections", "write")), db: Session = Depends(get_session)) -> dict:
+    """Edit a building department's details. Portal links must be https:// so nobody can slip in a bad link."""
     a = db.get(AHJ, aid)
     if a is None:
         raise HTTPException(404, "Not found.")
@@ -249,6 +268,7 @@ def update_ahj(aid: int, body: AHJBody, user: User = Depends(require("inspection
 
 @router.get("/projects/{pid}/inspections")
 def list_inspections(pid: int, user: User = Depends(require("inspections")), db: Session = Depends(get_session)) -> dict:
+    """A project's inspections, each with the activity it holds up and the building department's portal link."""
     load_project(db, user, pid)
     acts = {a.id: a for a in db.exec(select(Activity).where(Activity.project_id == pid)).all()}
     ahjs = {a.id: a for a in db.exec(select(AHJ)).all()}
@@ -264,6 +284,7 @@ def list_inspections(pid: int, user: User = Depends(require("inspections")), db:
 
 
 class InspectionBody(BaseModel):
+    """What creating or editing an inspection sends: type, discipline, location, permit, dates, status, inspector, result."""
     inspection_type: Optional[str] = None
     discipline: Optional[str] = None
     location: Optional[str] = None
@@ -285,6 +306,7 @@ EDITABLE_INS = set(InspectionBody.model_fields)
 @router.post("/projects/{pid}/inspections")
 def create_inspection(pid: int, body: InspectionBody, user: User = Depends(require("inspections", "write")),
                       db: Session = Depends(get_session)) -> dict:
+    """Add an inspection to a project. If no building department is picked, it reuses the one this job already uses."""
     load_project(db, user, pid)
     if not body.inspection_type:
         raise HTTPException(422, "Say what is being inspected.")
@@ -305,6 +327,8 @@ def create_inspection(pid: int, body: InspectionBody, user: User = Depends(requi
 @router.patch("/projects/{pid}/inspections/{iid}")
 def update_inspection(pid: int, iid: int, body: InspectionBody, user: User = Depends(require("inspections", "write")),
                       db: Session = Depends(get_session)) -> dict:
+    """Change an inspection (request it, schedule it, record the result). Fills in today's date when it is first marked
+    Requested."""
     load_project(db, user, pid)
     i = db.get(Inspection, iid)
     if i is None or i.project_id != pid:

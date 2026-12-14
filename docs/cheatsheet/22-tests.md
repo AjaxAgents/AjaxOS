@@ -1,0 +1,29 @@
+<!-- summary: the automatic checks, the build pipeline, and how changes are shipped -->
+## Tests, scripts and shipping
+
+### Tests
+
+Every change runs the automatic tests (`python -m pytest`). They run offline against a throw-away demo database
+([conftest.py](@tests/conftest.py)), and each business rule has at least one. A few worth knowing:
+
+- [test_api.py](@tests/test_api.py): sign-in is required, the safety header is required, every live tool answers, a viewer
+  can't change anything or see money, and the full life of an RFI.
+- [test_cmic_access.py](@tests/test_cmic_access.py): the company-email lock, including look-alike domains, admin
+  overrides, menus and routes agreeing, and private reports.
+- [test_bigquery.py](@tests/test_bigquery.py): every read-only lock, and that only the five read methods ever touch the client.
+- [test_underbilling_report.py](@tests/test_underbilling_report.py): the BGI rules give BGI's answers on BGI's own example.
+- [test_cpm.py](@tests/test_cpm.py) and [test_rules.py](@tests/test_rules.py): the schedule maths and the delivery rules.
+- [test_cheatsheet.py](@tests/test_cheatsheet.py): this CheatSheet is complete and up to date.
+
+### Shipping a change
+
+Work happens on a branch, then a pull request, then the tests must pass, then it's merged. The
+[CI workflow](@.github/workflows/ci.yml) runs the tests on GitHub for every pull request. IT deploys the server as a container
+from the [Dockerfile](@Dockerfile) (see [DEPLOY.md](@docs/DEPLOY.md)).
+
+### Helper scripts
+
+- [build_preview.py](@scripts/build_preview.py:build) builds the [browser preview](#the-browser-preview).
+- [cheatsheet.py](@scripts/cheatsheet.py:main) builds [this CheatSheet](#this-cheatsheet).
+- [vendor_icons.py](@scripts/vendor_icons.py:main) copies the icons AjaxOS uses into the website.
+- [bigquery_schema.py](@scripts/bigquery_schema.py:main) lists BigQuery table and column names for the CMiC field map.

@@ -19,8 +19,11 @@
 // memory the moment Pyodide asks for them. Pyodide never knows the difference.
 // ============================================================================
 
+/** Find one element on the loading screen. */
 const $ = (s) => document.querySelector(s);
+/** Show what's happening under the progress bar. */
 const say = (text) => { $('#boot-step').textContent = text; };
+/** Bytes as '12.3 MB'. */
 const fmtMB = (b) => `${(b / 1048576).toFixed(1)} MB`;
 
 // ---- if anything gets blocked, say so on screen instead of waiting forever ------------------
@@ -28,6 +31,7 @@ const blocked = [];
 document.addEventListener('securitypolicyviolation', (e) => {
   blocked.push(`${e.blockedURI || 'inline code'} (${e.violatedDirective})`);
 });
+/** Stop with a clear message (and which files were blocked, if any) instead of a frozen progress bar. */
 function fail(message) {
   const help = $('#boot-help');
   $('#boot').classList.add('failed');
@@ -60,6 +64,7 @@ if (manifest.build && !/^https?:/.test(manifest.pyodide_base)) {
     }
   } catch { cache = null; /* storage unavailable: just download every time */ }
 }
+/** Fetch a file, using the copy saved in the browser's cache when there is one - so the second visit starts in seconds. */
 async function cachedFetch(input, init) {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   if (!cache || !url.startsWith(BASE)) return realFetch(input, init);
@@ -75,12 +80,14 @@ let received = 0;
 let lastProgress = Date.now();
 const bar = $('#boot-bar > span');
 const realFetch = window.fetch.bind(window);
+/** Move the progress bar forward by n bytes. */
 function tick(n) {
   received += n;
   lastProgress = Date.now();
   bar.style.width = `${Math.min(99, (received / manifest.total_bytes) * 100)}%`;
   $('#boot-bytes').textContent = `${fmtMB(Math.min(received, manifest.total_bytes))} of ${fmtMB(manifest.total_bytes)}`;
 }
+/** Fetch a file while counting its bytes for the progress bar, with a clear error if the host refuses it. */
 async function countedFetch(input, init) {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const file = url.split('/').pop().split('?')[0];
@@ -115,6 +122,7 @@ const CRC_TABLE = (() => {
   }
   return t;
 })();
+/** The checksum every file in a .zip needs (rebuilding archives in the browser). */
 function crc32(bytes) {
   let c = 0xffffffff;
   for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
@@ -148,6 +156,7 @@ function makeZip(entries) {
   end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
   return new Blob([...parts, ...central, new Uint8Array(end.buffer)]);
 }
+/** Turn one unpacked archive (JSON of text files + .wasm files) back into the .zip Pyodide expects. */
 async function rebuildArchive(jsonPath) {
   const unpacked = await (await countedFetch(BASE + jsonPath)).json();
   const enc = new TextEncoder();
@@ -177,6 +186,7 @@ window.fetch = async (input, init) => {
   return countedFetch(input, init);
 };
 
+/** Load a script file and wait for it to finish. */
 function loadScript(src) {
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
@@ -200,6 +210,10 @@ function withWatchdog(promise, what, quietSeconds = 45) {
   return Promise.race([promise, aborted, stalled]).finally(() => clearInterval(timer));
 }
 
+/**
+ * Start the preview: load Python into the page, rebuild and install the libraries, unpack AjaxOS's code, start the app
+ * with demo data, then load the normal website talking to it.
+ */
 async function boot() {
   say('Loading Python for the browser (first visit only)…');
   await loadScript(`${BASE}pyodide.js`);

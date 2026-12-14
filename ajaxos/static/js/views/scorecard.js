@@ -19,9 +19,12 @@ import { icon } from '../ui/icons.js';
 import { confirmDialog, downloadFile, openModal, toCsv, toast } from '../ui/overlay.js';
 
 const VIEWS = [['items', 'Checklist'], ['history', 'History'], ['regional', 'Regional']];
+/** This month as '2026-12'. */
 const thisMonth = () => new Date().toISOString().slice(0, 7);
+/** '2026-12' -> 'December 2026'. */
 const monthName = (m) => new Date(`${m}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 
+/** The Monthly Scorecard page: this project's checklist for a month, its score, month-by-month history and the regional view. */
 export async function render(ctx) {
   const pid = ctx.project.id;
   const write = can('scorecard', 'write');
@@ -42,6 +45,7 @@ export async function render(ctx) {
   const page = ctx.main.querySelector('.page');
   const body = page.querySelector('[data-slot=body]');
 
+  /** Draw the view buttons and the score strip at the top. */
   function drawFrame() {
     mount(page.querySelector('[data-slot=views]'), html`${VIEWS.map(([v, label]) => html`<button class="btn btn-sm" data-view="${v}" aria-pressed="${v === view}">${label}</button>`)}`);
     const s = data.stats;
@@ -52,6 +56,7 @@ export async function render(ctx) {
       <div class="kpi"><span class="kpi-label">Outstanding</span><span class="kpi-value">${s.outstanding}</span><span class="kpi-sub">not yet complete</span></div>`);
   }
 
+  /** Draw the checklist by category, each item with its due date, status, tick box and note. */
   function drawItems() {
     mount(body, html`${data.categories.map((cat) => {
       const rows = data.items.filter((i) => i.category === cat);
@@ -74,6 +79,7 @@ export async function render(ctx) {
     <div class="small muted" style="margin:4px 2px">Suggested due days are editable defaults, not approved company deadlines. Complete means the team verified the deliverable, not that the project is healthy.</div>`);
   }
 
+  /** Draw the month-by-month scores for this project. */
   async function drawHistory() {
     const rows = await api.get(`/api/projects/${pid}/scorecard-history`);
     if (!ctx.isCurrent() || view !== 'history') return;
@@ -85,6 +91,7 @@ export async function render(ctx) {
       </tbody></table><div class="small muted panel-body">*Overdue is counted as of today, not frozen at month end.</div></section>`);
   }
 
+  /** Draw every project's score for the month side by side. */
   async function drawRegional() {
     const r = await api.get(`/api/scorecard/regional?month=${month}`);
     if (!ctx.isCurrent() || view !== 'regional') return;
@@ -99,6 +106,7 @@ export async function render(ctx) {
       </tbody></table></div></section>`);
   }
 
+  /** Re-fetch this month's scorecard and redraw. */
   async function reload() {
     data = await api.get(`/api/projects/${pid}/scorecard?month=${month}`);
     if (!ctx.isCurrent()) return;
@@ -107,6 +115,7 @@ export async function render(ctx) {
   }
   await reload();
 
+  /** Save a change to one checklist item and update its row and the score. */
   async function save(tr, changes) {
     try {
       const row = await api.patch(`/api/projects/${pid}/scorecard/${month}/${tr.dataset.item}`, changes);

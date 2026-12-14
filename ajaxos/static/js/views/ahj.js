@@ -15,6 +15,10 @@ import { formModal } from '../ui/form.js';
 import { icon } from '../ui/icons.js';
 import { toast } from '../ui/overlay.js';
 
+/**
+ * The AHJ Portals page: every building department with its inspection-scheduling portal link, editable by people who can
+ * manage inspections.
+ */
 export async function render(ctx) {
   let rows = await api.get('/api/ahj');
   if (!ctx.isCurrent()) return;

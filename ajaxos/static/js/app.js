@@ -35,6 +35,9 @@ const VIEWS = {
   change_orders: ['financials', 'renderChangeOrders'],
   billing: ['financials', 'renderBilling'],
   underbilling: ['underbilling', 'render'],
+  cmic_data: ['cmic_data', 'render'],
+  cmic_mine: ['cmic_mine', 'render'],
+  cheatsheet: ['cheatsheet', 'render'],
   status_report: ['status_report', 'render'],
   directory: ['directory', 'renderProject'],
   company_directory: ['directory', 'renderCompany'],
@@ -48,6 +51,10 @@ let shellBuilt = false;
 let cleanup = null;
 let renderSeq = 0;
 
+/**
+ * Start the website: hook up the Under Construction buttons and the 'signed out' signal, load who you are, then draw the
+ * page for the current address (or the sign-in screen).
+ */
 async function boot() {
   // Any element with data-uc="..." opens the Under Construction popup. (One listener for the whole site.)
   document.addEventListener('click', (e) => {
@@ -72,6 +79,7 @@ async function boot() {
   route();
 }
 
+/** Show the sign-in screen; once someone signs in, load their session and go to their start page. */
 async function showLogin() {
   shellBuilt = false;
   const { render } = await import('./views/login.js');
@@ -82,6 +90,10 @@ async function showLogin() {
   });
 }
 
+/**
+ * Draw the page for the address in the bar (#/p/12/submittals...): check the tool exists and you may open it, load its
+ * view module, and hand it the page.
+ */
 async function route() {
   const r = parseRoute();
   closePopover();

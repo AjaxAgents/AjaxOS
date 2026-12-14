@@ -132,15 +132,19 @@ def store_schedule(db: Session, csv_text: str, filename: str, loaded_by: str) ->
 
 
 def months(db: Session) -> list[date]:
+    """Every month-end that has a CMiC export loaded, oldest first."""
     return sorted({d for d in db.exec(select(CmicExportLoad.as_of).where(CmicExportLoad.active == True)).all()})  # noqa: E712
 
 
 def active_load(db: Session, month_end: date) -> CmicExportLoad | None:
+    """The export in use for a month-end (the newest active one if it was loaded more than once)."""
     return db.exec(select(CmicExportLoad).where(CmicExportLoad.as_of == month_end, CmicExportLoad.active == True)  # noqa: E712
                    .order_by(col(CmicExportLoad.loaded_at).desc(), col(CmicExportLoad.id).desc())).first()
 
 
 def export_for(db: Session, month_end: date) -> tuple[ub.Export, CmicExportLoad] | None:
+    """A month-end's stored CMiC rows read back into the underbilling engine's Export (jobs, sub-jobs, problems), plus
+    which load they came from."""
     load = active_load(db, month_end)
     if load is None:
         return None
@@ -150,11 +154,13 @@ def export_for(db: Session, month_end: date) -> tuple[ub.Export, CmicExportLoad]
 
 
 def issued_schedule(db: Session, month_end: date) -> IssuedSchedule | None:
+    """The CFO's issued schedule in use for a month-end, if one was loaded."""
     return db.exec(select(IssuedSchedule).where(IssuedSchedule.as_of == month_end, IssuedSchedule.active == True)  # noqa: E712
                    .order_by(col(IssuedSchedule.loaded_at).desc(), col(IssuedSchedule.id).desc())).first()
 
 
 def load_info(load: CmicExportLoad | None) -> dict | None:
+    """A loaded export's label: month-end, where it came from, file name, who loaded it, how many jobs, any problems."""
     if load is None:
         return None
     return {"id": load.id, "as_of": load.as_of, "source": load.source, "filename": load.filename, "sheet": load.sheet,
@@ -240,3 +246,71 @@ def workbook(rep: dict, exp: ub.Export, generated_by: str) -> bytes:
         {"name": "Data check", "rows": checks, "formats": ["text", "text", "text", "int", "int", "text"], "widths": [7, 52, 60, 12, 14, 40]},
         {"name": "About", "rows": about, "filter": False, "widths": [18, 90]},
     ])
+
+
+# --------------------------------------------------------------------------- one job, every page
+
+
+def job_detail(db: Session, code: str, month_end: date) -> dict | None:
+    """Everything about one job for one month-end: figures, every formula worked out, AP by category,
+    sub-jobs, and its underbilling month by month. Shared by Underbilling, CMiC Data and My CMiC Jobs."""
+    got = export_for(db, month_end)
+    j = got[0].by_code.get(code) if got else None
+    if j is None:
+        return None
+    history = []
+    for r in db.exec(select(CmicJobRecord).where(CmicJobRecord.job_code == code).order_by(CmicJobRecord.as_of)).all():
+        load = db.get(CmicExportLoad, r.load_id)
+        if load and load.active:
+            history.append({"as_of": r.as_of, "under": r.underbilled_cents})
+    fields = {k: v for k, v in j.as_dict().items() if k not in ("subs", "checks")}
+    return {"as_of": month_end, "job": fields, "checks": j.checks, "worked": ub.worked(j), "ap": ub.ap_by_category(j),
+            "subs": j.subs, "history": history}
+
+
+# --------------------------------------------------------------------------- the CMiC Data table
+
+AP_GROUPS = ["GC", "GR", "TRADES", "INS"]  # the four categories finance asked for; the rest are "Other"
+
+
+def bands(j: ub.Job) -> tuple[str, str]:
+    """(underbilling band, contract size band) - the buckets the CMiC Data filters offer."""
+    u = j.under
+    under = ("Overbilled" if u < 0 else "Even" if u == 0 else "Under $10K" if u < 10_000_00 else "$10K-$100K" if u < 100_000_00
+             else "$100K-$1M" if u < 1_000_000_00 else "$1M+")
+    c = j.contract
+    size = ("No contract value" if c <= 0 else "Under $1M" if c < 1_000_000_00 else "$1M-$5M" if c < 5_000_000_00
+            else "$5M-$20M" if c < 20_000_000_00 else "$20M+")
+    return under, size
+
+
+def job_rows(db: Session, month_end: date) -> list[dict]:
+    """One flat row per job for a month-end: every CMiC figure plus what AjaxOS works out from them."""
+    got = export_for(db, month_end)
+    if got is None:
+        return []
+    exp, _ = got
+    earlier = [m for m in months(db) if m < month_end]
+    prior = export_for(db, earlier[-1]) if earlier else None
+    rows = []
+    for j in exp.jobs:
+        ap = {r["id"]: r for r in ub.ap_by_category(j)["rows"]}
+        under_band, size_band = bands(j)
+        before = prior[0].by_code.get(j.code) if prior else None
+        rows.append({
+            "code": j.code, "name": j.name, "bu": j.bu, "px": j.px, "region": j.rd, "area_manager": j.rd2,
+            "ar_status": j.ar_status, "position": j.position or ("Underbilled" if j.under > 0 else "Overbilled" if j.under < 0 else "Even"),
+            "start_date": j.start_date, "status": "Not started" if j.start_date and j.start_date > month_end.isoformat() else "In process",
+            "contract": j.contract, "cost": j.cost, "billed": j.billed, "under": j.under, "net_bill": j.net_bill,
+            "ar_paid": j.ar_paid, "ar_out": j.ar_out, "ap_paid": j.ap_paid, "ap_out": j.ap_out, "ap_open": j.ap_open,
+            "cash": j.cash, "cash_pct": j.cash_pct,
+            "pct_billed": j.billed / j.contract if j.contract > 0 else None, "pct_cost": j.cost / j.contract if j.contract > 0 else None,
+            "ap_gc": ap.get("GC", {}).get("ap_paid", 0), "ap_gr": ap.get("GR", {}).get("ap_paid", 0),
+            "ap_trades": ap.get("TRADES", {}).get("ap_paid", 0), "ap_ins": ap.get("INS", {}).get("ap_paid", 0),
+            "ap_other": sum(r["ap_paid"] for k, r in ap.items() if k not in AP_GROUPS),
+            "under_band": under_band, "size_band": size_band, "sub_count": len(j.subs),
+            "failed": [k for k, ok in j.checks.items() if not ok],
+            "under_prior": before.under if before else None, "under_change": (j.under - before.under) if before else None,
+            "last_ar_post": j.last_ar_post, "last_bill_post": j.last_bill_post,
+        })
+    return rows

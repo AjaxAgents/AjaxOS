@@ -23,6 +23,10 @@ const STATUSES = ['Draft', 'Open', 'Submitted', 'Revise & Resubmit', 'Approved',
 const TYPES = ['Product Data', 'Shop Drawings', 'Samples', 'Calculations', 'Mockups', 'Certificates', 'O&M Manuals', 'Warranty'];
 const WITH_SUB = ['Draft', 'Open', 'Revise & Resubmit'];
 
+/**
+ * The Submittals page: the register with filters and grouping, a drawer per submittal with its procurement timeline, and
+ * new/edit.
+ */
 export async function render(ctx) {
   const pid = ctx.project.id;
   let rows = await api.get(`/api/projects/${pid}/submittals`);
@@ -153,6 +157,7 @@ export async function render(ctx) {
   if (ctx.route.query.new && write) page.querySelector('[data-act=new]').click();
 }
 
+/** The date n days from today as 'YYYY-MM-DD' (for default dates in the form). */
 const todayIsoPlus = (n) => { const d = addDays(todayIso(), n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /** The procurement timeline: submit -> review -> lead time -> on site, against the date it's needed. */

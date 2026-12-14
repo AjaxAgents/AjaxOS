@@ -49,6 +49,8 @@ def _flag(name: str, default: bool) -> bool:
 
 @dataclass(frozen=True)
 class Settings:
+    """Every setting AjaxOS reads at start-up, each from an environment variable with a safe default (database, secret
+    key, demo mode, connector credentials, BigQuery limits, company email domains). Nothing secret lives in the code."""
     # Where the database lives. SQLite (a single file) is the default so anyone can
     # run AjaxOS on a laptop; point this at Postgres/Azure SQL for production.
     database_url: str = field(
@@ -86,6 +88,16 @@ class Settings:
     cmic_base_url: str = field(default_factory=lambda: os.environ.get("CMIC_BASE_URL", ""))
     cmic_username: str = field(default_factory=lambda: os.environ.get("CMIC_USERNAME", ""))
     cmic_password: str = field(default_factory=lambda: os.environ.get("CMIC_PASSWORD", ""))
+
+    # ---- Who may see CMiC data (the CMiC Data, My CMiC Jobs and Underbilling pages) ----
+    # CMiC's figures arrive company-wide (BigQuery doesn't know who is asking), so AjaxOS decides:
+    # people signed in with one of these email domains see everything; nobody else sees any of it.
+    # An admin can still set one person to "always" or "never" on the Users page.
+    # In demo mode the made-up demo company's domain (ajaxbuilding.com) is added so the demo works.
+    cmic_email_domains: tuple[str, ...] = field(default_factory=lambda: tuple(
+        d.strip().lower().lstrip("@") for d in (os.environ.get("AJAXOS_CMIC_EMAIL_DOMAINS", "ajaxbuildingcompany.com")
+                                               + (",ajaxbuilding.com" if _flag("AJAXOS_DEMO_MODE", True) else "")).split(",")
+        if d.strip()))
 
     # ---- Google BigQuery: the CMiC data mart, READ-ONLY (see docs/BIGQUERY.md) ----
     # Which Google Cloud project and dataset hold the CMiC tables. Kept out of the code on purpose

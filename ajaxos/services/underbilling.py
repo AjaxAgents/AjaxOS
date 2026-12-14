@@ -60,6 +60,8 @@ class JobInput:
 
 @dataclass
 class Figure:
+    """One worked-out number: its rule id, a plain label, the formula in words, the formula with the real numbers in, and
+    the result."""
     rule: str
     label: str
     formula: str
@@ -69,11 +71,13 @@ class Figure:
 
 @dataclass
 class JobResult:
+    """One job's underbilling result: its input, every worked figure by rule id, and any warnings."""
     job: JobInput
     figures: dict[str, Figure] = field(default_factory=dict)
     flags: list[dict] = field(default_factory=list)
 
     def value(self, rule: str):
+        """The value of one rule's figure, e.g. result.value('E1')."""
         return self.figures[rule].value
 
 

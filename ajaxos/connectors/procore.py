@@ -45,6 +45,7 @@ class ProcoreClient:
     """A tiny Procore REST client: gets a token, adds the right headers, follows pages."""
 
     def __init__(self, client_id: str, client_secret: str, company_id: str, base_url: str):
+        """Remember the Procore app's id, secret, company and address. The access token is fetched when first needed."""
         self.client_id, self.client_secret = client_id, client_secret
         self.company_id, self.base_url = company_id, base_url.rstrip("/")
         self._token: str | None = None
@@ -65,6 +66,7 @@ class ProcoreClient:
         return {"Authorization": f"Bearer {self._token}", "Procore-Company-Id": str(self.company_id)}
 
     def get(self, path: str, **params: Any) -> Any:
+        """One GET request to Procore's API with a valid access token; stops with an error if Procore says no."""
         resp = self._http.get(f"{self.base_url}{path}", headers=self._auth_header(), params=params)
         resp.raise_for_status()
         return resp.json()
@@ -83,6 +85,7 @@ class ProcoreClient:
 
 
 class ProcoreConnector(Connector):
+    """The Procore connection: submittals, RFIs, daily logs, directory, documents, drawings and photos."""
     key = "procore"
     label = "Procore"
     vendor_docs = "https://developers.procore.com/reference/rest"
@@ -90,13 +93,16 @@ class ProcoreConnector(Connector):
     env_vars = ("PROCORE_CLIENT_ID", "PROCORE_CLIENT_SECRET", "PROCORE_COMPANY_ID")
 
     def is_configured(self) -> bool:
+        """Are the Procore app id, secret and company id set?"""
         return bool(settings.procore_client_id and settings.procore_client_secret and settings.procore_company_id)
 
     def client(self) -> ProcoreClient:
+        """A Procore API client using the server's settings."""
         return ProcoreClient(settings.procore_client_id, settings.procore_client_secret,
                              settings.procore_company_id, settings.procore_base_url)
 
     def test_connection(self) -> SyncResult:
+        """Ask Procore for the company's project list to prove the connection works."""
         if not self.is_configured():
             return super().test_connection()
         try:
@@ -106,6 +112,8 @@ class ProcoreConnector(Connector):
             return SyncResult(False, f"Procore refused the connection: {exc}")
 
     def sync_project(self, db: Session, project: Project) -> SyncResult:
+        """Copy one project's submittals and RFIs in from Procore, updating ones already copied (matched by Procore's own
+        id)."""
         if not project.procore_project_id:
             return SyncResult(False, f"{project.number} has no Procore project ID yet. Add it on the project's settings.")
         api, pid = self.client(), project.procore_project_id

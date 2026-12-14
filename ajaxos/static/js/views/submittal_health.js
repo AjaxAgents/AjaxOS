@@ -22,6 +22,10 @@ import { DataTable } from '../ui/table.js';
 const TONE = { Critical: 'crit', 'At risk': 'warn', Watch: 'info', 'Data gap': '' };
 const LISTS = { schedule: 'Schedule activities', submittals: 'Submittal log', rfis: 'RFI log' };
 
+/**
+ * The Submittal & RFI Health page: open submittals and RFIs ranked by how urgently they threaten the work they feed, with
+ * settings, imports, snapshots and trend.
+ */
 export async function render(ctx) {
   const pid = ctx.project.id;
   const write = can('submittal_health', 'write');
@@ -30,6 +34,7 @@ export async function render(ctx) {
   let r = await load();
   if (!ctx.isCurrent()) return;
 
+  /** Fetch the health report with the current settings. */
   async function load() {
     const q = new URLSearchParams({ source: params.source, asof: params.asof, lookahead: params.lookahead, review_days: params.review_days });
     return api.get(`/api/projects/${pid}/health?${q}`);
@@ -82,6 +87,7 @@ export async function render(ctx) {
     ],
   });
 
+  /** Draw the health score, counts, the issue list and the trend. */
   function draw() {
     const c = r.counts;
     const idx = r.health_index;
@@ -178,6 +184,7 @@ export async function render(ctx) {
   });
 }
 
+/** The Import dialog: download a CSV template, then load a Procore export instead of AjaxOS's own data. */
 async function importDialog(pid, done) {
   const t = await api.get(`/api/projects/${pid}/health/templates`);
   const m = openModal({
@@ -212,6 +219,7 @@ async function importDialog(pid, done) {
   });
 }
 
+/** The 'How it's scored' dialog: each rule (SRH-1..6) with its severity in plain words. */
 function rulesDialog() {
   const rule = (id, sev, text) => html`<div class="check-row">${statusPill(sev, TONE[sev] ?? '')}<div><b class="small">${id}</b> <span class="small">${text}</span></div></div>`;
   openModal({

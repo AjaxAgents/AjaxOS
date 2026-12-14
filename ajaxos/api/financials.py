@@ -21,6 +21,8 @@ router = APIRouter(prefix="/api", tags=["financials"])
 
 @router.get("/projects/{pid}/budget")
 def budget(pid: int, user: User = Depends(require("budget")), db: Session = Depends(get_session)) -> dict:
+    """A project's budget by cost code with the worked-out columns (revised = original + approved changes, variance,
+    uncommitted, % spent) and totals."""
     p = load_project(db, user, pid)
     lines = db.exec(select(BudgetLine).where(BudgetLine.project_id == pid).order_by(BudgetLine.cost_code)).all()
     out = []
@@ -34,6 +36,7 @@ def budget(pid: int, user: User = Depends(require("budget")), db: Session = Depe
 
 @router.get("/projects/{pid}/change-orders")
 def change_orders(pid: int, user: User = Depends(require("change_orders")), db: Session = Depends(get_session)) -> list[dict]:
+    """A project's change orders, in number order."""
     load_project(db, user, pid)
     return [c.model_dump() for c in db.exec(select(ChangeOrder).where(ChangeOrder.project_id == pid).order_by(ChangeOrder.number)).all()]
 

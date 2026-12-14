@@ -31,8 +31,14 @@ export function pageHead(ctx, { title, actions = '', sub = '', crumbs } = {}) {
         ${t && t.source !== 'ajaxos' ? html`<span class="src" title="Where this tool's data comes from">${sourceLabel(t.source)}${mode === 'demo' ? ' (demo data)' : ''}</span>` : ''}</div>
       ${sub ? html`<div class="muted" style="margin-top:4px">${sub}</div>` : ''}
     </div>
-    <div class="page-actions">${actions}</div>
+    <div class="page-actions">${actions}${howItWorks(ctx.toolId)}</div>
   </div>`;
+}
+
+/** The small book button on every page header that opens this tool's chapter of the CheatSheet. */
+function howItWorks(toolId) {
+  if (!toolId || toolId === 'cheatsheet' || tool('cheatsheet')?.permission === 'none' || !tool('cheatsheet')) return '';
+  return html`<a class="btn btn-ghost btn-icon how-btn" href="#/c/cheatsheet?tool=${toolId}" data-tip="How this page works" aria-label="How this page works">${raw(icon('book-marked', 17))}</a>`;
 }
 
 /** Tabs: [{ id, label, count }] -> safe html. The page listens for clicks on [data-tab]. */
@@ -41,10 +47,12 @@ export function tabs(list, current) {
     ${t.label}${t.count !== undefined ? html`<span class="count">${t.count}</span>` : ''}</button>`)}</div>`;
 }
 
+/** A 'Loading...' spinner page while a tool fetches its data. */
 export function loading(label = 'Loading') {
   return html`<div class="page"><div class="row" style="padding:40px;justify-content:center;gap:12px;color:var(--muted)"><div class="spinner"></div>${label}…</div></div>`;
 }
 
+/** A friendly 'This page couldn't load' box with the reason and a Reload button. */
 export function errorBox(err) {
   return html`<div class="page"><div class="panel"><div class="empty">${raw(icon('triangle-alert', 28))}
     <b>This page couldn't load.</b><div>${err.message || String(err)}</div>
@@ -55,7 +63,9 @@ export function errorBox(err) {
 export function noAccess(t, role, backHref) {
   return html`<div class="page"><div class="panel"><div class="empty" style="padding:56px 20px">${raw(icon('lock', 30))}
     <h2>You don't have access to ${t.name}</h2>
-    <div style="max-width:440px">Your role (${role}) can't open this tool. If you need it for your work, ask an AjaxOS administrator to change your role.</div>
+    <div style="max-width:460px">${t.gate_blocked
+      ? `${t.name} shows CMiC data, which is only for people signed in with an Ajax company email. If you need it for your work, an AjaxOS administrator can grant access on Users & Permissions.`
+      : `Your role (${role}) can't open this tool. If you need it for your work, ask an AjaxOS administrator to change your role.`}</div>
     <a class="btn btn-primary" href="${backHref}" style="margin-top:6px">Go back</a></div></div></div>`;
 }
 
@@ -66,6 +76,7 @@ const STATUS_TONE = {
   crit: ['Rejected', 'Failed', 'No-show', 'Behind', 'Overdue'],
   info: ['Open', 'Scheduled', 'Submitted'],
 };
+/** A coloured status label: green for done/approved, amber for waiting, red for overdue/rejected (or the tone you pass). */
 export function statusPill(status, override) {
   const tone = override || Object.keys(STATUS_TONE).find((k) => STATUS_TONE[k].includes(status)) || '';
   return html`<span class="pill ${tone ? `pill-${tone}` : ''}">${status}</span>`;

@@ -41,11 +41,13 @@ def redact(report: dict, user: User) -> dict:
 
 @router.get("")
 def live_report(pid: int, user: User = Depends(require("status_report")), db: Session = Depends(get_session)) -> dict:
+    """The status report for a project, worked out right now, with money hidden from roles that can't see the budget."""
     p = load_project(db, user, pid)
     return redact(build_report(db, p, today()), user)
 
 
 class SnapshotBody(BaseModel):
+    """What 'Save snapshot' sends: on-demand or monthly, and an optional title."""
     kind: str = "on_demand"
     title: str = ""
 
@@ -53,6 +55,7 @@ class SnapshotBody(BaseModel):
 @router.post("/snapshots")
 def take_snapshot(pid: int, body: SnapshotBody, user: User = Depends(require("status_report", "write")),
                   db: Session = Depends(get_session)) -> dict:
+    """Freeze today's status report (on demand, or as the monthly report) so it can be read later exactly as it was."""
     p = load_project(db, user, pid)
     payload = jsonable_encoder(build_report(db, p, today()))
     d = today()
@@ -68,6 +71,7 @@ def take_snapshot(pid: int, body: SnapshotBody, user: User = Depends(require("st
 
 @router.get("/snapshots")
 def list_snapshots(pid: int, user: User = Depends(require("status_report")), db: Session = Depends(get_session)) -> list[dict]:
+    """A project's saved status reports, newest first, with their overall health."""
     load_project(db, user, pid)
     snaps = db.exec(select(ReportSnapshot).where(ReportSnapshot.project_id == pid).order_by(col(ReportSnapshot.created_at).desc())).all()
     return [{"id": s.id, "title": s.title, "created_at": s.created_at, "kind": s.kind, "created_by": s.created_by,
@@ -76,6 +80,7 @@ def list_snapshots(pid: int, user: User = Depends(require("status_report")), db:
 
 @router.get("/snapshots/{sid}")
 def get_snapshot(pid: int, sid: int, user: User = Depends(require("status_report")), db: Session = Depends(get_session)) -> dict:
+    """Open one saved status report, exactly as it was when saved (money hidden from roles that can't see it)."""
     load_project(db, user, pid)
     s = db.get(ReportSnapshot, sid)
     if s is None or s.project_id != pid:
