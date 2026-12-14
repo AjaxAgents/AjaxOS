@@ -20,6 +20,7 @@ import { DataTable } from '../ui/table.js';
 
 const DESIGN = ['Meridian Architecture Group', 'Atlas Structural Engineers', 'Current MEP Engineering', 'Waypoint Civil'];
 
+/** The RFIs page: the RFI log with filters, a drawer per RFI, and asking or answering an RFI. */
 export async function render(ctx) {
   const pid = ctx.project.id;
   let rows = await api.get(`/api/projects/${pid}/rfis`);
@@ -64,6 +65,7 @@ export async function render(ctx) {
   page.querySelector('[data-slot=tabs]').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; setQuery({ tab }); drawTabs(); } });
   const refresh = async () => { rows = await api.get(`/api/projects/${pid}/rfis`); drawTabs(); };
 
+  /** An RFI's drawer: question, answer, impacts, the work it affects, and edit/close buttons. */
   function openItem(id) {
     const r = rows.find((x) => x.id === id);
     if (!r) return;

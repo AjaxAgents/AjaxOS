@@ -6,10 +6,16 @@
 // messages are written once, here.
 // ============================================================================
 
+/** An error from the server, carrying its HTTP status (401 not signed in, 403 not allowed, 404 not found...). */
 export class ApiError extends Error {
+  /** Keep the server's message and status together. */
   constructor(message, status) { super(message); this.status = status; }
 }
 
+/**
+ * Send one request to the AjaxOS API with the X-AjaxOS safety header and your session cookie, and return its JSON - or
+ * throw an ApiError with the server's own message.
+ */
 async function request(method, path, body) {
   // In the browser preview build there is no server: the AjaxOS Python code runs inside this
   // page (see preview/boot.js), and requests are handed to it directly instead of over the network.
@@ -37,6 +43,10 @@ async function request(method, path, body) {
   return data;
 }
 
+/**
+ * The browser-preview version of a request: hand it straight to the Python app running inside this page instead of over
+ * the network.
+ */
 async function previewRequest(method, path, body) {
   const res = await window.AjaxOSPreview.request(method, path, body === undefined ? null : JSON.stringify(body));
   if (res.status === 401 && !path.startsWith('/api/auth/')) window.dispatchEvent(new CustomEvent('ajaxos:signed-out'));

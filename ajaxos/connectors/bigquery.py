@@ -154,6 +154,8 @@ _PARAM_TYPES = {"STRING": "STRING", "INTEGER": "INT64", "INT64": "INT64", "NUMER
 
 
 def _param_value(kind: str, value: Any) -> Any:
+    """Turn a query parameter into the exact type BigQuery expects (whole number, exact decimal, decimal, date...), so
+    values are always sent as parameters, never pasted into SQL."""
     if kind == "INT64":
         return int(value)
     if kind in ("NUMERIC", "BIGNUMERIC"):
@@ -222,6 +224,7 @@ def load_read_only_credentials():
 
 
 def credential_scopes(creds) -> list[str]:
+    """Which permissions ('scopes') a set of Google credentials asks for - used to prove they are read-only."""
     return list(getattr(creds, "scopes", None) or getattr(creds, "_scopes", None) or [])
 
 
@@ -250,6 +253,8 @@ class Check:
 
 @dataclass
 class SafetyReport:
+    """The result of the read-only safety check: passed or not, when, which account, each check's verdict, and the tables
+    it looked at."""
     ok: bool
     checked_at: float
     identity: str
@@ -257,6 +262,7 @@ class SafetyReport:
     tables: list[dict] = field(default_factory=list)
 
     def as_dict(self) -> dict:
+        """The safety report as plain data for the BigQuery settings page."""
         return {"ok": self.ok, "checked_at": dt.datetime.fromtimestamp(self.checked_at, dt.UTC).isoformat(),
                 "identity": self.identity, "checks": [c.__dict__ for c in self.checks], "tables": self.tables}
 
@@ -266,6 +272,8 @@ class ReadOnlyBigQuery:
 
     def __init__(self, project: str | None = None, dataset: str | None = None, location: str | None = None,
                  max_gb: float | None = None, client_factory: Callable[[], Any] | None = None):
+        """Remember which project, dataset, region and query-size cap to use (from settings unless given), and how to
+        make the Google client. Nothing connects yet."""
         self.project = project if project is not None else settings.bigquery_project
         self.dataset = dataset if dataset is not None else settings.bigquery_dataset
         self.location = location if location is not None else settings.bigquery_location
@@ -277,9 +285,12 @@ class ReadOnlyBigQuery:
     # ---- setup ----------------------------------------------------------------------------
 
     def is_configured(self) -> bool:
+        """Is everything needed set: a project, a dataset and service-account credentials?"""
         return bool(self.project and self.dataset and (settings.bigquery_credentials_file or settings.bigquery_credentials_json))
 
     def _real_client(self):
+        """Make the real Google client with read-only credentials and the read-only scope, and refuse if the library
+        tries to widen that scope (lock BQ-1)."""
         bigquery = _bigquery()
         creds = load_read_only_credentials()
         client = bigquery.Client(project=self.project, credentials=creds, location=self.location or None,
@@ -289,6 +300,7 @@ class ReadOnlyBigQuery:
         return client
 
     def client(self):
+        """The Google client, made the first time it's needed and then reused."""
         if self._client_obj is None:
             if not (self.project and self.dataset):
                 raise BigQueryError("Set AJAXOS_BIGQUERY_PROJECT and AJAXOS_BIGQUERY_DATASET on the server.")
@@ -398,9 +410,11 @@ class ReadOnlyBigQuery:
         return rows
 
     def _module(self):
+        """Google's BigQuery library (only imported when actually used, so AjaxOS runs without it)."""
         return _bigquery()
 
     def last_report(self) -> SafetyReport | None:
+        """The most recent safety check's result, if one has run."""
         return self._report
 
 
@@ -409,6 +423,7 @@ _shared: ReadOnlyBigQuery | None = None
 
 
 def shared() -> ReadOnlyBigQuery:
+    """The one ReadOnlyBigQuery the whole server shares (so the safety check runs once, not per request)."""
     global _shared
     if _shared is None:
         _shared = ReadOnlyBigQuery()

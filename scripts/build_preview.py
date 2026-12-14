@@ -29,6 +29,7 @@ import argparse
 import hashlib
 import json
 import shutil
+import sys
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -66,6 +67,7 @@ def resolve(lock: dict, names: list[str]) -> list[str]:
 
 
 def sqlmodel_wheel(cache: Path) -> Path:
+    """Download SQLModel from PyPI (it isn't in Pyodide's own package list) - cached after the first time."""
     name, version = SQLMODEL
     meta = json.loads(urllib.request.urlopen(f"https://pypi.org/pypi/{name}/{version}/json", timeout=60).read())
     url = next(u["url"] for u in meta["urls"] if u["filename"].endswith("py3-none-any.whl"))
@@ -73,9 +75,17 @@ def sqlmodel_wheel(cache: Path) -> Path:
 
 
 def app_files(sqlmodel_whl: Path) -> dict[str, str]:
-    """Every Python file the browser needs, as {path: source}: ajaxos (minus the website), the bridge, SQLModel."""
+    """Every file the browser's Python needs, as {path: source}: ajaxos (minus the website), the bridge, SQLModel,
+    and the non-website files the CheatSheet can show."""
     files = {f.relative_to(ROOT).as_posix(): f.read_text(encoding="utf-8") for f in sorted((ROOT / "ajaxos").rglob("*.py"))}
     files["ajaxos_preview_bridge.py"] = (ROOT / "preview" / "bridge.py").read_text(encoding="utf-8")
+    # The CheatSheet's code viewer reads files from disk; the website files are served by the host already,
+    # so add only the other files it may show (tests, scripts, docs...).
+    sys.path.insert(0, str(ROOT))
+    from ajaxos.api.cheatsheet import allowed_files  # noqa: PLC0415
+    for rel in sorted(allowed_files()):
+        if not rel.startswith("ajaxos/"):
+            files.setdefault(rel, (ROOT / rel).read_text(encoding="utf-8"))
     with zipfile.ZipFile(sqlmodel_whl) as w:
         for n in w.namelist():
             if n.startswith("sqlmodel/") and n.endswith(".py"):
@@ -106,6 +116,8 @@ def unpack_archive(archive: Path, dest: Path) -> tuple[str, int]:
 
 
 def build(out: Path, cache: Path, use_cdn: bool) -> None:
+    """Make the whole build/preview folder: Python for the browser, AjaxOS's code as app.json, the website files, and a
+    version stamp so browsers pick up changes."""
     print(f"Building the AjaxOS browser preview into {out}")
     if out.exists():
         shutil.rmtree(out)

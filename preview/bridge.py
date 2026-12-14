@@ -31,6 +31,7 @@ import anyio.to_thread  # noqa: E402
 
 
 async def _run_inline(func, *args, abandon_on_cancel=False, cancellable=None, limiter=None):
+    """In the browser there are no threads, so 'run this in a worker thread' just runs it right away."""
     return func(*args)
 
 
@@ -100,10 +101,12 @@ def start() -> str:
     """Create the tables and the demo data (only if the database is empty). Returns a status line."""
     init_db()
     from ajaxos.services.demo_cmic import ensure_demo_cmic
+    from ajaxos.services.seed import ensure_demo_guest
 
     with Session(engine) as db:
         created = seed_demo(db)
         ensure_demo_cmic(db)  # also fills browsers whose saved database predates the CMiC export store
+        ensure_demo_guest(db)  # the outside-company account that can't see CMiC data
     return "seeded" if created else "existing"
 
 
@@ -124,6 +127,7 @@ async def request(method: str, path: str, body: str | None = None) -> str:
     sent = False
 
     async def receive():
+        """Hand the app the request body once, then say the browser hung up."""
         nonlocal sent
         if not sent:
             sent = True
@@ -133,6 +137,7 @@ async def request(method: str, path: str, body: str | None = None) -> str:
     status, out_headers, chunks = 500, [], []
 
     async def send(message):
+        """Collect the app's reply: its status and headers first, then the body in pieces."""
         nonlocal status, out_headers
         if message["type"] == "http.response.start":
             status, out_headers = message["status"], message.get("headers", [])

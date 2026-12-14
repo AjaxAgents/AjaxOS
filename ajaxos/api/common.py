@@ -41,4 +41,5 @@ def apply_changes(obj: SQLModel, changes: dict, allowed: set[str]) -> dict:
 
 
 def _plain(v: Any) -> Any:
+    """Dates become 'YYYY-MM-DD' text so the audit trail can store them; everything else is kept as is."""
     return v.isoformat() if isinstance(v, date) else v

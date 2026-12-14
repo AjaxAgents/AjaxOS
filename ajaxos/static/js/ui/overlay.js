@@ -130,6 +130,7 @@ export function openDrawer({ title, sub = '', body = '', actions = '', wide = fa
   drawerClose = close;
   return { root: wrap, body: bodyEl, close, setBody };
 }
+/** Close the side drawer if one is open. */
 export const closeDrawer = () => drawerClose?.();
 
 // ---------------------------------------------------------------------------- printing
@@ -179,6 +180,7 @@ export function toCsv(rows) {
 // ---------------------------------------------------------------------------- toast
 
 let toastHost = null;
+/** A short message that pops up at the bottom and fades away ('Saved', or an error in red). */
 export function toast(message, kind = 'info', ms = 3200) {
   toastHost ||= document.body.appendChild(el('<div class="toasts" role="status" aria-live="polite"></div>'));
   const ic = { ok: 'circle-check', warn: 'triangle-alert', crit: 'circle-x', info: 'info' }[kind] || 'info';

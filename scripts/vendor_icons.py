@@ -30,12 +30,15 @@ panel-left-open ellipsis copy save calendar zoom-in zoom-out diamond info buildi
 grip move rotate-ccw eye-off pin pin-off chart-line chart-column chart-pie gauge flag wind thermometer droplets
 sparkles square-check square circle-dot
 database upload heart-pulse clipboard-list table-2 calendar-check trending-up trending-down
+code-xml file-code panel-right arrow-left arrow-right list-tree footprints book-marked
 """.split()
 
 OUT = Path(__file__).resolve().parents[1] / "ajaxos" / "static" / "js" / "ui" / "icons.js"
 
 
 def main(src: Path) -> None:
+    """Copy the icons AjaxOS uses out of the Lucide icon package into static/js/ui/icons.js, so no icon is fetched from
+    the internet."""
     shapes = {}
     for name in ICONS:
         svg = (src / f"{name}.svg").read_text(encoding="utf-8")

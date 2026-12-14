@@ -25,6 +25,7 @@ MAX_CSV_BYTES = 5_000_000
 
 
 def _imports(db: Session, pid: int) -> dict[str, HealthImport]:
+    """The CSV lists someone imported for this project (submittals, RFIs, schedule), by kind."""
     return {i.kind: i for i in db.exec(select(HealthImport).where(HealthImport.project_id == pid)).all()}
 
 
@@ -44,6 +45,8 @@ def build(db: Session, project: Project, source: str, asof: date, lookahead: int
 
 
 def _check_params(source: str, lookahead: int, review_days: int) -> None:
+    """Refuse nonsense settings: the data source must be AjaxOS or an import, the look-ahead 1-365 days, the review
+    allowance 0-180 days."""
     if source not in ("ajaxos", "import"):
         raise HTTPException(422, "source must be 'ajaxos' or 'import'.")
     if not (1 <= lookahead <= 365) or not (0 <= review_days <= 180):
@@ -51,12 +54,15 @@ def _check_params(source: str, lookahead: int, review_days: int) -> None:
 
 
 def snapshot_out(s: HealthSnapshot) -> dict:
+    """A saved health snapshot without its bulky stored copy of every row."""
     return s.model_dump(exclude={"payload"})
 
 
 @router.get("")
 def report(pid: int, source: str = "ajaxos", asof: Optional[date] = None, lookahead: int = 42, review_days: int = 14,
            user: User = Depends(require(TOOL)), db: Session = Depends(get_session)) -> dict:
+    """The Submittal & RFI Health report for a project: every open item scored for how urgently it threatens the work it
+    feeds (rules SRH-1..6), plus imports and saved snapshots."""
     p = load_project(db, user, pid)
     _check_params(source, lookahead, review_days)
     out = build(db, p, source, asof or today(), lookahead, review_days)
@@ -76,6 +82,7 @@ def summary(pid: int, user: User = Depends(require(TOOL)), db: Session = Depends
 
 
 class SnapshotBody(BaseModel):
+    """What 'Save snapshot' sends: which data, which date, the look-ahead and review allowance."""
     source: str = "ajaxos"
     asof: Optional[date] = None
     lookahead: int = 42
@@ -84,6 +91,7 @@ class SnapshotBody(BaseModel):
 
 @router.post("/snapshots")
 def save_snapshot(pid: int, body: SnapshotBody, user: User = Depends(require(TOOL, "write")), db: Session = Depends(get_session)) -> dict:
+    """Freeze today's health report so it can be compared with later weeks (the trend line)."""
     p = load_project(db, user, pid)
     _check_params(body.source, body.lookahead, body.review_days)
     asof = body.asof or today()
@@ -103,6 +111,7 @@ def save_snapshot(pid: int, body: SnapshotBody, user: User = Depends(require(TOO
 
 @router.delete("/snapshots/{sid}")
 def delete_snapshot(pid: int, sid: int, user: User = Depends(require(TOOL, "write")), db: Session = Depends(get_session)) -> dict:
+    """Remove one saved health snapshot."""
     p = load_project(db, user, pid)
     snap = db.get(HealthSnapshot, sid)
     if snap is None or snap.project_id != pid:
@@ -114,6 +123,7 @@ def delete_snapshot(pid: int, sid: int, user: User = Depends(require(TOOL, "writ
 
 
 class ImportBody(BaseModel):
+    """An uploaded CSV: its file name and its text."""
     filename: str = Field(default="", max_length=200)
     text: str
 
@@ -139,6 +149,7 @@ def import_csv(pid: int, kind: str, body: ImportBody, user: User = Depends(requi
 
 @router.delete("/imports")
 def clear_imports(pid: int, user: User = Depends(require(TOOL, "write")), db: Session = Depends(get_session)) -> dict:
+    """Forget every imported CSV for this project, so the report goes back to AjaxOS's own data."""
     p = load_project(db, user, pid)
     gone = list(_imports(db, pid).values())
     for i in gone:

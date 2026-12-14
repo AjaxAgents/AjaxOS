@@ -32,10 +32,12 @@ LINK_FIELDS = "PredecessorActivityObjectId,SuccessorActivityObjectId,Type,Lag"
 
 
 def _d(value) -> date | None:
+    """Read a P6 date-time ('2026-12-01T08:00:00') as a plain date."""
     return date.fromisoformat(str(value)[:10]) if value else None
 
 
 class P6Connector(Connector):
+    """The Primavera P6 connection: reads a project's activities and their links from P6's REST API."""
     key = "p6"
     label = "Primavera P6"
     vendor_docs = "https://docs.oracle.com/cd/F25600_01/English/Integration_Documentation/rest_api/"
@@ -43,6 +45,7 @@ class P6Connector(Connector):
     env_vars = ("P6_BASE_URL", "P6_USERNAME", "P6_PASSWORD")
 
     def is_configured(self) -> bool:
+        """Are the P6 address, user name and password set?"""
         return bool(settings.p6_base_url and settings.p6_username and settings.p6_password)
 
     def _client(self) -> httpx.Client:
@@ -52,6 +55,7 @@ class P6Connector(Connector):
         return client
 
     def test_connection(self) -> SyncResult:
+        """Ask P6 for its project list to prove the connection works."""
         if not self.is_configured():
             return super().test_connection()
         try:
@@ -61,6 +65,8 @@ class P6Connector(Connector):
             return SyncResult(False, f"P6 refused the connection: {exc}")
 
     def sync_project(self, db: Session, project: Project) -> SyncResult:
+        """Copy one project's activities and links in from P6, then re-run the critical-path maths so float and the
+        finish date are current."""
         if not project.p6_project_id:
             return SyncResult(False, f"{project.number} has no P6 project ObjectId yet.")
         api = self._client()

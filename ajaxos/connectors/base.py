@@ -35,6 +35,8 @@ class NotConnected(RuntimeError):
 
 
 class Connector(ABC):
+    """The shape every outside-system connection follows (Procore, P6, Outbuild, CMiC): say whether it's set up, test the
+    connection, and copy one project's data in, recording each run."""
     key: str = ""  # short id: "procore"
     label: str = ""  # display name: "Procore"
     vendor_docs: str = ""  # where a developer reads the vendor's API reference
@@ -49,6 +51,7 @@ class Connector(ABC):
 
     @property
     def mode(self) -> str:
+        """'live' when its credentials are set, otherwise 'demo' (made-up data) or 'off'."""
         if self.is_configured():
             return "live"
         return "demo" if settings.demo_mode else "off"

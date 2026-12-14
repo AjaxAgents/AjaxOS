@@ -63,6 +63,7 @@ def project_card(db: Session, p: Project, d: date, user: User | None = None) -> 
 
 @router.get("")
 def list_projects(user: User = Depends(current_user), db: Session = Depends(get_session)) -> list[dict]:
+    """The projects this person can see (their team's, or all for company-wide roles), each as a summary card."""
     ids = visible_project_ids(db, user)
     projects = db.exec(select(Project).where(col(Project.id).in_(ids)).order_by(Project.number)).all()
     d = today()
@@ -71,6 +72,7 @@ def list_projects(user: User = Depends(current_user), db: Session = Depends(get_
 
 @router.get("/{pid}")
 def get_project(pid: int, user: User = Depends(current_user), db: Session = Depends(get_session)) -> dict:
+    """One project's summary card, if this person is on its team."""
     p = load_project(db, user, pid)
     return project_card(db, p, today(), user)
 
@@ -92,6 +94,7 @@ def directory(pid: int, user: User = Depends(current_user), db: Session = Depend
 
 
 def or_names(names: set[str]):
+    """A database filter for 'company name is one of these'."""
     return col(Company.name).in_(list(names))
 
 

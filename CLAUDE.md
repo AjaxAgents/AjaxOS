@@ -19,6 +19,8 @@ How it fits together: docs/ARCHITECTURE.md. Look and feel: docs/DESIGN.md. What'
 ## Commands
 - `python -m ajaxos --reload` - run at http://127.0.0.1:8800 (demo data by default).
 - `python -m pytest` - all tests. Keep them green.
+- `python scripts/cheatsheet.py` - rebuild the CheatSheet (`CheatSheet.md` + `static/cheatsheet.json`) after ANY code change;
+  `--missing` lists functions with no explanation. A test fails when it's stale. On a merge conflict in either file, rerun it.
 - `python scripts/vendor_icons.py <lucide/package/icons>` - regenerate `static/js/ui/icons.js` after adding an icon name.
 - `python scripts/bigquery_schema.py --project P --dataset D` - list BigQuery tables/columns (names only, no data) for the CMiC field map.
 - Delete `data/ajaxos.db` for fresh demo data.
@@ -28,8 +30,12 @@ How it fits together: docs/ARCHITECTURE.md. Look and feel: docs/DESIGN.md. What'
 - `docker build -t ajaxos .` - the server container IT deploys (see docs/DEPLOY.md).
 
 ## Conventions (do not break)
-- **Comments:** every file opens with an ELI5 summary of what it's for. Comment the *why*. When you change code,
-  update the comment above it so the two still agree.
+- **Comments:** every file opens with an ELI5 summary of what it's for, and every function, method and class has a
+  one-line plain-English explanation (docstring, or `/** */` / `//` right above it in JS). Comment the *why*. When you
+  change code, update the comment above it so the two still agree.
+- **CheatSheet:** every feature has a chapter in `docs/cheatsheet/` written for non-programmers, linking words to code by
+  name (`[guard](@ajaxos/security.py:require)`, never line numbers). New tool -> list its id in a chapter's
+  `<!-- tools: ... -->` line. Then run `python scripts/cheatsheet.py`.
 - **Rules are code with IDs.** Business rules live in `services/` with an ID (E1, R05, SCH-2, SRH-3, SC-1, BQ-4...) and a test. The BGI
   rules mirror BGI's `docs/RULES.md`; the delivery rules mirror Granted's `docs/business-rules.md`. Never estimate a
   number that should come from a source record or a published formula.
@@ -40,6 +46,8 @@ How it fits together: docs/ARCHITECTURE.md. Look and feel: docs/DESIGN.md. What'
   file may touch the client (a test enforces it). Never pass user-typed SQL to it. Project/dataset IDs stay out of the repo.
 - **Schema changes are add-only.** New model fields need a default; `db.add_missing_columns()` adds them to existing
   databases (including the browser preview's saved one). Never rename or drop a column in place.
+- **CMiC data is email-gated.** Tools that show CMiC data carry `gate="cmic"` in the registry: only company emails
+  (`AJAXOS_CMIC_EMAIL_DOMAINS`) or an admin's per-person override get in (`registry.gate_open`). New CMiC tools get the gate.
 - **Money is role-gated.** Roles without Budget access never receive job-cost figures (see `api/reports.py:redact`
   and `api/projects.py:project_card`). Add new money fields to those redactions.
 - **CSRF:** mutating requests must send `X-AjaxOS: 1` (the frontend `api.js` does this). Don't remove the check.
@@ -58,7 +66,7 @@ How it fits together: docs/ARCHITECTURE.md. Look and feel: docs/DESIGN.md. What'
 
 ## How to...
 - **Add a tool:** add a `Tool(...)` to `registry.py`; add API routes in `api/` with guards; add `static/js/views/<tool>.js`
-  exporting `render(ctx)`; map it in `VIEWS` in `static/js/app.js`; flip `status="live"`; add tests.
+  exporting `render(ctx)`; map it in `VIEWS` in `static/js/app.js`; flip `status="live"`; add tests; write its CheatSheet chapter.
 - **Add a dashboard widget:** add an entry to `WIDGETS` in `static/js/views/home.js` (and optionally to `DEFAULTS`).
 - **Add a status-report check:** add to `run_checks()` in `services/status_report.py` with an ID and the systems it compares.
 - **Wire a connector:** implement `sync_project()` in `connectors/<vendor>.py`, upsert by `(source, source_id)`,

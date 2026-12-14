@@ -24,7 +24,12 @@ import { sortable } from './dnd.js';
 import { icon } from './icons.js';
 import { popover } from './overlay.js';
 
+/**
+ * The table every register uses: search, filters, group-by, sortable headers, a column chooser with drag-to-reorder, and
+ * your choices remembered per person.
+ */
 export class DataTable {
+  /** Set up the table from its options, restoring this person's saved column order, hidden columns, sort and grouping. */
   constructor(host, opts) {
     this.host = host;
     this.o = { rowKey: 'id', search: true, emptyText: 'Nothing here yet.', ...opts };
@@ -47,11 +52,16 @@ export class DataTable {
     setPref(`table:${this.o.id}`, { order: this.order, hidden: [...this.hidden], sort: this.sort, group: this.group });
   }
 
+  /** The column description with this key. */
   col(key) { return this.allCols.find((c) => c.key === key); }
+  /** The columns to draw, in this person's order, minus the hidden ones. */
   visibleCols() { return this.order.map((k) => this.col(k)).filter((c) => c && !this.hidden.has(c.key)); }
+  /** A cell's value for sorting, searching and filtering (the column's value() if it has one). */
   val(c, r) { return c.value ? c.value(r) : r[c.key]; }
 
+  /** Swap in new rows and redraw the body. */
   setRows(rows) { this.rows = rows; this.renderBody(); }
+  /** Highlight one row (e.g. the one whose drawer is open). */
   select(id) { this.selected = id; this.host.querySelectorAll('tbody tr').forEach((tr) => tr.classList.toggle('sel', tr.dataset.key === String(id))); }
 
   // --- the frame: toolbar + table + footer ---------------------------------------------
@@ -97,8 +107,10 @@ export class DataTable {
     this.render();
   }
 
+  /** Redraw the header and the rows. */
   render() { this.renderHead(); this.renderBody(); }
 
+  /** Draw the header row, with an arrow on the sorted column. */
   renderHead() {
     const cols = this.visibleCols();
     $('thead', this.root).innerHTML = String(html`<tr>${cols.map((c) => {
@@ -133,6 +145,10 @@ export class DataTable {
     return rows;
   }
 
+  /**
+   * Draw the rows that pass the search and filters, sorted, optionally grouped, plus the totals row and the 'n of m items'
+   * count.
+   */
   renderBody() {
     const cols = this.visibleCols();
     const rows = this.visibleRows();
@@ -156,6 +172,7 @@ export class DataTable {
     this.renderChips();
   }
 
+  /** Show each active filter as a chip with an x to remove it. */
   renderChips() {
     const host = $('.dt-chips', this.root);
     host.innerHTML = '';
@@ -167,6 +184,7 @@ export class DataTable {
     }
   }
 
+  /** The Filters pop-up: a tick list of values for each filterable column. */
   filterMenu(anchor) {
     popover(anchor, (node) => {
       node.style.width = '300px';
@@ -190,6 +208,7 @@ export class DataTable {
     });
   }
 
+  /** The Columns pop-up: tick columns on or off and drag them into your own order (saved for you). */
   columnMenu(anchor) {
     popover(anchor, (node) => {
       node.classList.add('colmenu');

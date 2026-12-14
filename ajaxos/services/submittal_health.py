@@ -74,6 +74,7 @@ def as_days(value: Any, default: int = 0) -> int:
 
 
 def submittal_closed(status: Any) -> bool:
+    """Does this submittal status mean it's done (approved, no exceptions, closed)? 'Not approved' doesn't count."""
     s = str(status or "").lower()
     if "not approved" in s or "unapproved" in s:
         return False
@@ -81,11 +82,13 @@ def submittal_closed(status: Any) -> bool:
 
 
 def rfi_closed(status: Any) -> bool:
+    """Does this RFI status mean it's done (closed, answered, resolved)?"""
     s = str(status or "").lower()
     return any(w in s for w in ("closed", "answered", "resolved"))
 
 
 def is_critical(value: Any) -> bool:
+    """Read 'is this activity critical?' from whatever a spreadsheet says (yes, true, 1, critical, y)."""
     return str(value or "").strip().lower() in ("yes", "true", "1", "critical", "y")
 
 
@@ -101,6 +104,8 @@ def analyze(schedule: Iterable[dict], submittals: Iterable[dict], rfis: Iterable
     open_s = open_r = linked = 0
 
     def flag(rule: str, severity: str, kind: str, r: dict, act: dict | None, need: date | None, reason: str, **extra) -> None:
+        """Record one problem item: which rule, how bad, what it is, the work it threatens, when that work needs it and
+        how many days are left."""
         issues.append({
             "rule": rule, "severity": severity, "type": kind, "id": str(r.get("id") or ""), "ref": r.get("ref"),
             "title": r.get("title") or r.get("subject") or "",

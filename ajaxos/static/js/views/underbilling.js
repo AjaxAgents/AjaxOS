@@ -13,16 +13,19 @@
 // ============================================================================
 
 import { api } from '../core/api.js';
-import { dateLong, html, money, money2, mount, pct, raw, timeAgo } from '../core/dom.js';
-import { projectLink } from '../core/router.js';
+import { dateLong, html, money, mount, pct, raw, timeAgo } from '../core/dom.js';
 import { pageHead } from '../shell/page.js';
-import { sparkline } from '../ui/charts.js';
 import { icon } from '../ui/icons.js';
-import { confirmDialog, downloadFile, fileToBase64, fromBase64, openDrawer, openModal, printPage, toast } from '../ui/overlay.js';
+import { confirmDialog, downloadFile, fileToBase64, fromBase64, openModal, printPage, toast } from '../ui/overlay.js';
+import { showCmicJob } from './cmic_job.js';
 
 const SOURCE = { upload: 'File upload', bigquery: 'BigQuery', demo: 'Demo data' };
 const usd = (dollars) => money(dollars * 100); // the schedule is in whole dollars, like the printed one
 
+/**
+ * The Underbilling page: the month-end schedule by section with changes, the data check, loading exports, and the Excel
+ * download.
+ */
 export async function render(ctx) {
   let asOf = ctx.route.query.as_of || '';
   let data = await api.get(`/api/company/underbilling${asOf ? `?as_of=${asOf}` : ''}`);
@@ -117,9 +120,9 @@ export async function render(ctx) {
     page.querySelector('[data-act=month]')?.addEventListener('change', async (e) => { asOf = e.target.value; data = await api.get(`/api/company/underbilling?as_of=${asOf}`); draw(); });
     page.addEventListener('click', async (e) => {
       const open = e.target.closest('[data-open]');
-      if (open) { e.preventDefault(); showJob(open.dataset.open, data.as_of); return; }
+      if (open) { e.preventDefault(); showCmicJob(open.dataset.open, data.as_of, '/api/company/underbilling/jobs'); return; }
       const tr = e.target.closest('tr[data-job]');
-      if (tr && tr.dataset.job) { showJob(tr.dataset.job, data.as_of); return; }
+      if (tr && tr.dataset.job) { showCmicJob(tr.dataset.job, data.as_of, '/api/company/underbilling/jobs'); return; }
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (act === 'print') printPage();
       else if (act === 'excel') {
@@ -145,6 +148,7 @@ export async function render(ctx) {
   draw();
 }
 
+/** The 'Load a CMiC month-end export' dialog: pick the .xlsx/.csv and (optionally) its month-end. */
 function loadDialog(done) {
   openModal({
     title: 'Load a CMiC month-end export',
@@ -169,6 +173,7 @@ function loadDialog(done) {
   });
 }
 
+/** The 'Check an issued schedule' dialog: load the CFO's issued report so it's compared with CMiC. */
 function issuedDialog(done) {
   openModal({
     title: 'Check an issued schedule against CMiC',
@@ -185,36 +190,4 @@ function issuedDialog(done) {
       },
     }],
   });
-}
-
-async function showJob(code, asOf) {
-  const dr = openDrawer({ title: `Job ${code}`, wide: true, body: html`<div class="empty small">Loading…</div>` });
-  let d;
-  try { d = await api.get(`/api/company/underbilling/jobs/${encodeURIComponent(code)}?as_of=${asOf}`); } catch (err) { dr.setBody(html`<div class="callout crit">${err.message}</div>`); return; }
-  const j = d.job;
-  const hist = d.history.map((h) => h.under);
-  dr.root.querySelector('.drawer-head h2').textContent = `${j.code} ${j.name}`;
-  dr.setBody(html`
-    <div class="row small" style="gap:14px;flex-wrap:wrap">${j.px ? html`<span>PX <b>${j.px}</b></span>` : ''}<span>BU <b>${j.bu || '—'}</b></span>
-      <span>Start <b>${j.start_date ? dateLong(j.start_date) : '—'}</b></span><span>Contract <b>${money(j.contract)}</b></span>
-      ${d.project_id ? html`<a href="${projectLink(d.project_id, 'billing')}">Open in AjaxOS ${raw(icon('chevron-right', 12))}</a>` : ''}</div>
-    ${hist.length > 1 ? html`<div class="row small muted" style="gap:10px">Underbilled by month ${raw(sparkline(hist, { width: 160, height: 30 }))}
-      ${d.history.map((h) => html`<span>${dateLong(h.as_of)}: <b>${money(h.under)}</b></span>`)}</div>` : ''}
-    <div class="section-title">How each figure was worked out</div>
-    <div class="formulas">${d.worked.map((w) => html`<div class="formula ${w.ok ? '' : 'formula-bad'}">
-      <div class="row"><span class="tag tag-ajax">${w.rule}</span><b>${w.label}</b>
-        <span class="right">${w.ok ? html`<span class="t-ok small">${raw(icon('circle-check', 14))} holds</span>` : html`<span class="t-crit small">${raw(icon('circle-x', 14))} not met</span>`}</span></div>
-      <div class="small muted" style="margin-top:4px">${w.formula}</div><code>${w.worked}</code>
-      ${!w.ok && w.reported !== null ? html`<div class="small t-crit" style="margin-top:4px">The file says ${money2(w.reported)}; AjaxOS uses its own figure.</div>` : ''}</div>`)}</div>
-    <div class="section-title">AP by category</div>
-    <table class="dt"><thead><tr><th>Category</th><th class="num">AP paid</th><th style="width:22%">Share</th><th class="num">AP outstanding</th><th class="num">Open invoices</th></tr></thead><tbody>
-      ${d.ap.rows.map((r) => html`<tr><td title="${r.long}">${r.label}${r.present ? '' : html` <span class="muted small">no sub-job</span>`}</td><td class="num">${r.present ? money2(r.ap_paid) : '—'}</td>
-        <td><div class="sc-progress"><i style="width:${(r.share * 100).toFixed(1)}%;background:var(--series-1)"></i></div></td>
-        <td class="num">${r.present ? money2(r.ap_out) : '—'}</td><td class="num">${r.present ? r.ap_open : '—'}</td></tr>`)}
-    </tbody><tfoot><tr><td>Total</td><td class="num">${money2(d.ap.total)}</td><td></td><td class="num">${money2(d.ap.total_out)}</td><td></td></tr></tfoot></table>
-    ${d.ap.main_warning ? html`<div class="callout warn">${raw(icon('triangle-alert', 17))}<div class="small">Half or more of this job's AP is posted to the main job number, which the export can't place in a category.</div></div>` : ''}
-    <div class="section-title">Sub-jobs (${d.subs.length})</div>
-    <div style="overflow:auto"><table class="dt"><thead><tr><th>Sub-job</th><th>Name</th><th>Category</th><th class="num">Cost</th><th class="num">Billed</th><th class="num">AP paid</th><th class="num">AP outstanding</th></tr></thead><tbody>
-      ${d.subs.map((s) => html`<tr><td>${s.code}</td><td>${s.name}</td><td>${s.category}</td><td class="num">${money2(s.cost)}</td><td class="num">${money2(s.billed)}</td>
-        <td class="num">${money2(s.ap_paid)}</td><td class="num">${money2(s.ap_out)}</td></tr>`)}</tbody></table></div>`);
 }

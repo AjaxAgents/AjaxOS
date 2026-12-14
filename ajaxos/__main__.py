@@ -15,6 +15,8 @@ from .config import settings
 
 
 def main() -> None:
+    """Start AjaxOS from the command line (`python -m ajaxos`): read --host/--port/--reload, open a browser tab unless
+    told not to, and run the web server."""
     parser = argparse.ArgumentParser(description="Run the AjaxOS web server.")
     parser.add_argument("--host", default=settings.host)
     parser.add_argument("--port", type=int, default=settings.port)

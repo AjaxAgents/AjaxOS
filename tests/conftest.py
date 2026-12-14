@@ -58,6 +58,12 @@ def viewer(app):
 
 
 @pytest.fixture(scope="session")
+def guest(app):
+    """Someone from outside the company (an owner's rep): a viewer whose email isn't on a company domain."""
+    return _client(app, "jordan.lee@harborpoint-owner.example.com")
+
+
+@pytest.fixture(scope="session")
 def pid(admin):
     """The id of the main demo project (24-031)."""
     return next(p["id"] for p in admin.get("/api/projects").json() if p["number"] == "24-031")

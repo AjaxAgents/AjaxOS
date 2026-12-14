@@ -17,6 +17,10 @@ import { pageHead } from '../shell/page.js';
 import { icon } from '../ui/icons.js';
 import { printPage, toast } from '../ui/overlay.js';
 
+/**
+ * The Look-Ahead page: the activities starting or running in the next 3 or 6 weeks, by week and trade, from the live
+ * schedule.
+ */
 export async function render(ctx) {
   const pid = ctx.project.id;
   let data = await api.get(`/api/projects/${pid}/schedule`);

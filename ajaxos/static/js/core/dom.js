@@ -7,17 +7,22 @@
 // To insert HTML you built yourself (like an icon), wrap it in raw(...).
 // ============================================================================
 
+/** A wrapper meaning 'this HTML is already safe, don't escape it again' (made only by raw() and html``). */
 class Safe {
+  /** Hold the safe HTML text. */
   constructor(s) { this.s = s; }
+  /** Give back the HTML text when the page needs it. */
   toString() { return this.s; }
 }
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+/** Make text harmless inside HTML: & < > " ' become their HTML codes, so typed text can never become code. */
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 
 /** Mark a string as already-safe HTML (only for HTML we wrote ourselves). */
 export const raw = (s) => new Safe(String(s ?? ''));
 
+/** How html`` treats each ${value}: safe HTML as is, lists joined, nothing for null/false, and everything else escaped. */
 function part(v) {
   if (v instanceof Safe) return v.s;
   if (Array.isArray(v)) return v.map(part).join('');
@@ -35,7 +40,9 @@ export function html(strings, ...vals) {
 /** Replace an element's contents with safe HTML. */
 export function mount(el, content) { el.innerHTML = String(content); return el; }
 
+/** Find the first element matching a CSS selector (shorthand for querySelector). */
 export const $ = (sel, root = document) => root.querySelector(sel);
+/** Find every element matching a CSS selector, as a list. */
 export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 /** Build one element from an HTML string. */
@@ -55,6 +62,7 @@ export function on(root, type, selector, fn) {
   return () => root.removeEventListener(type, handler);
 }
 
+/** Wait until calls stop for a moment before running fn - e.g. search only after you pause typing. */
 export const debounce = (fn, ms = 250) => {
   let t;
   return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
@@ -81,8 +89,11 @@ export function moneyShort(cents) {
   if (a >= 1e3) return `${s}$${(a / 1e3).toFixed(0)}K`;
   return `${s}$${a.toFixed(0)}`;
 }
+/** A whole number with thousands separators ('—' when there's no value). */
 export const num = (v) => (v === null || v === undefined ? '—' : n0.format(v));
+/** A percentage with the given decimals ('—' when there's no value). */
 export const pct = (v, digits = 0) => (v === null || v === undefined ? '—' : `${Number(v).toFixed(digits)}%`);
+/** A number with a + in front when it's positive (for changes). */
 export const signed = (v) => (v === null || v === undefined ? '—' : `${v > 0 ? '+' : ''}${v}`);
 
 /** Parse 'YYYY-MM-DD' as a LOCAL date (new Date('2026-12-01') would be UTC midnight - the day before in Florida). */
@@ -92,12 +103,16 @@ export function parseDate(s) {
   const [y, m, d] = String(s).slice(0, 10).split('-').map(Number);
   return new Date(y, m - 1, d);
 }
+/** A date as 'YYYY-MM-DD'. */
 export const iso = (d) => {
   const x = parseDate(d);
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
 };
+/** Today's date as 'YYYY-MM-DD' (in your own time zone). */
 export const todayIso = () => iso(new Date());
+/** A date n calendar days later (or earlier, for negative n). */
 export const addDays = (d, n) => { const x = new Date(parseDate(d)); x.setDate(x.getDate() + n); return x; };
+/** How many calendar days from date a to date b. */
 export const daysBetween = (a, b) => Math.round((parseDate(b) - parseDate(a)) / 86400000);
 
 const fmtShort = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
@@ -118,10 +133,15 @@ export function dateP6(s) {
   if (!d) return '';
   return `${String(d.getDate()).padStart(2, '0')}-${d.toLocaleString('en-US', { month: 'short' })}-${String(d.getFullYear()).slice(2)}`;
 }
+/** 'Nov 30, 2026' ('—' when there's no date). */
 export const dateLong = (s) => (s ? fmtLong.format(parseDate(s)) : '—');
+/** 'Monday, November 30, 2026'. */
 export const dateFull = (s) => (s ? fmtFull.format(parseDate(s)) : '—');
+/** The day of the week, short ('Mon'). */
 export const dow = (s) => fmtDow.format(parseDate(s));
+/** 'November 2026'. */
 export const monthLabel = (s) => fmtMonth.format(parseDate(s));
+/** 'just now', '5 min ago', '3 h ago', or the date for anything older than a day. */
 export function timeAgo(ts) {
   const diff = (Date.now() - new Date(ts).getTime()) / 1000;
   if (diff < 60) return 'just now';

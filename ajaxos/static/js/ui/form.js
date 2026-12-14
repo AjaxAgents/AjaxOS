@@ -14,6 +14,7 @@ import { html, raw } from '../core/dom.js';
 import { icon } from './icons.js';
 import { openModal } from './overlay.js';
 
+/** Draw one form field from a description: text, number, date, select, textarea or checkbox, with its label and hint. */
 export function fieldHtml(f) {
   const id = `f-${f.name}`;
   const common = html`id="${id}" name="${f.name}" ${f.required ? 'required' : ''} ${f.placeholder ? raw(`placeholder="${f.placeholder}"`) : ''}`;
@@ -39,6 +40,10 @@ export function readForm(form, fields) {
   return out;
 }
 
+/**
+ * Open a dialog with a form built from a list of field descriptions; on Save it checks required fields, hands the values
+ * to onSubmit and shows any error.
+ */
 export function formModal({ title, fields, submitLabel = 'Save', onSubmit, intro = '', wide = false, onChange }) {
   const body = document.createElement('form');
   body.noValidate = true;

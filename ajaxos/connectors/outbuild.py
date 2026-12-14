@@ -19,6 +19,7 @@ from .base import Connector, SyncResult
 
 
 class OutbuildConnector(Connector):
+    """The Outbuild schedule connection - waiting on API access from Outbuild, so it only reports that it isn't built yet."""
     key = "outbuild"
     label = "Outbuild"
     vendor_docs = "https://www.outbuild.com/"
@@ -26,7 +27,9 @@ class OutbuildConnector(Connector):
     env_vars = ("OUTBUILD_BASE_URL", "OUTBUILD_API_KEY")
 
     def is_configured(self) -> bool:
+        """Are the Outbuild address and API key set?"""
         return bool(settings.outbuild_base_url and settings.outbuild_api_key)
 
     def sync_project(self, db: Session, project: Project) -> SyncResult:
+        """Not built yet: says so instead of pretending to sync."""
         return SyncResult(False, "The Outbuild connector is not built yet: API access still has to be confirmed with Outbuild.")

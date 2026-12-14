@@ -49,6 +49,7 @@ def workdays_between(a: date, b: date) -> int:
 
 
 def add_workdays(d: date, n: int) -> date:
+    """The date n working days after (or before) a date, skipping weekends and holidays."""
     return from_index(to_index(d) + n)
 
 
@@ -68,6 +69,8 @@ class Task:
 
 @dataclass
 class Link:
+    """One logic link between two activities: predecessor, successor, type (finish-to-start, start-to-start, finish-to-
+    finish) and lag in working days."""
     pred: int
     succ: int
     kind: str = "FS"  # FS, SS or FF (SF is treated as FS)
@@ -76,6 +79,8 @@ class Link:
 
 @dataclass
 class TaskResult:
+    """What the CPM maths works out for one activity: early and late start/finish, and total float (how many days it can
+    slip before the finish date moves)."""
     early_start: date
     early_finish: date  # the last working day of the job (same as start for a milestone)
     late_start: date | None
@@ -86,6 +91,8 @@ class TaskResult:
 
 @dataclass
 class CPMResult:
+    """The whole schedule's CPM answer: every activity's dates and float, the forecast finish, and the logic problems
+    found (open starts/finishes, out-of-sequence work)."""
     tasks: dict[int, TaskResult]
     finish: date  # forecast project finish
     open_starts: list[int] = field(default_factory=list)  # no predecessor (besides the first job)

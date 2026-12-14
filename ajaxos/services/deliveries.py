@@ -34,6 +34,8 @@ class SiteRules:
 
 @dataclass
 class Booking:
+    """One delivery request as the rules see it: who, what, which gate, when, how many pallets, the site contact, the
+    activity it feeds and why it's early (if it is)."""
     company: str
     material: str
     gate: str
@@ -47,6 +49,7 @@ class Booking:
 
 
 def _minutes(hhmm: str) -> int:
+    """'07:30' -> 450 minutes after midnight, so time slots can be compared."""
     h, m = hhmm.split(":")
     return int(h) * 60 + int(m)
 
@@ -60,6 +63,7 @@ def evaluate(b: Booking, rules: SiteRules, existing: list[dict], activities: dic
     checks: list[dict] = []
 
     def add(code: str, ok: bool, severity: str, message: str) -> None:
+        """Record one rule's verdict (pass, or a warning/rejection with its reason)."""
         checks.append({"code": code, "ok": ok, "severity": "pass" if ok else severity, "message": message})
 
     # R01 required information

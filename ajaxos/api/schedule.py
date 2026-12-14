@@ -28,6 +28,8 @@ router = APIRouter(prefix="/api/projects/{pid}", tags=["schedule"])
 
 @router.get("/schedule")
 def get_schedule(pid: int, user: User = Depends(require("schedule")), db: Session = Depends(get_session)) -> dict:
+    """A project's whole schedule for the Gantt: every activity, the links between them, and a summary (finish date,
+    critical path, float)."""
     p = load_project(db, user, pid)
     acts = db.exec(select(Activity).where(Activity.project_id == pid).order_by(Activity.sort_order)).all()
     links = db.exec(select(ActivityLink).where(ActivityLink.project_id == pid)).all()
@@ -45,6 +47,7 @@ def get_schedule(pid: int, user: User = Depends(require("schedule")), db: Sessio
 
 
 class ProgressBody(BaseModel):
+    """A progress update for one activity: % complete, days remaining, actual start and finish."""
     pct_complete: Optional[float] = None
     remaining_days: Optional[int] = None
     actual_start: Optional[date] = None
@@ -88,6 +91,8 @@ def update_progress(pid: int, aid: int, body: ProgressBody, user: User = Depends
 
 @router.post("/schedule/recalculate")
 def recalculate(pid: int, user: User = Depends(require("schedule", "write")), db: Session = Depends(get_session)) -> dict:
+    """Re-run the critical-path maths (CPM) on the whole schedule after changes. Refuses if the activity links go round
+    in a loop."""
     p = load_project(db, user, pid)
     try:
         result = recompute_project(db, p, today())

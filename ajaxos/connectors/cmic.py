@@ -30,6 +30,8 @@ REQUIRED_DEFAULTS = {"description": "", "title": ""}  # text fields a new row mu
 
 
 class CMiCConnector(Connector):
+    """The CMiC connection. CMiC's data lives in a BigQuery data mart, so this reads it through the read-only BigQuery
+    client and the CMiC field map."""
     key = "cmic"
     label = "CMiC (BigQuery)"
     vendor_docs = "https://docs.cloud.google.com/bigquery/docs/reference/rest"
@@ -37,12 +39,16 @@ class CMiCConnector(Connector):
     env_vars = ("AJAXOS_BIGQUERY_PROJECT", "AJAXOS_BIGQUERY_DATASET", "GOOGLE_APPLICATION_CREDENTIALS", "AJAXOS_BIGQUERY_MAP")
 
     def is_configured(self) -> bool:
+        """Is BigQuery set up (project, dataset, credentials)?"""
         return shared().is_configured()
 
     def field_map(self) -> tuple[dict | None, list[str]]:
+        """The CMiC field map: which BigQuery table and column holds each AjaxOS figure, plus any problems with the map
+        file."""
         return cmic_mapping.load(settings.bigquery_map_file)
 
     def mapped_tables(self) -> list[str] | None:
+        """The BigQuery tables the field map uses (names only)."""
         entries, _ = self.field_map()
         return sorted({e.table for e in entries.values()}) if entries else None
 
@@ -62,6 +68,8 @@ class CMiCConnector(Connector):
         return SyncResult(False, "Not safe to read yet. " + " ".join(failed))
 
     def sync_project(self, db: Session, project: Project) -> SyncResult:
+        """Copy one project's CMiC figures (budget, change orders, billing months) in from BigQuery using the field map:
+        read-only queries, filtered to this job, matched by (source, source_id)."""
         job = (project.cmic_job_code or "").strip()
         if not job:
             return SyncResult(False, f"{project.number} has no CMiC job code yet.")

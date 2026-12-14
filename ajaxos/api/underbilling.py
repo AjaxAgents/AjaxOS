@@ -20,8 +20,8 @@ from ..config import settings
 from ..connectors import CONNECTORS
 from ..connectors.bigquery import BigQueryError, UnsafeConnection
 from ..db import get_session
-from ..models import CmicExportLoad, CmicJobRecord, IssuedSchedule, Project, User
-from ..registry import allows
+from ..models import CmicExportLoad, IssuedSchedule, Project, User
+from ..registry import user_allows
 from ..security import require, visible_project_ids
 from ..services import cmic_snapshots as cs
 from ..services import underbilling_report as ub
@@ -32,6 +32,7 @@ TOOL = "underbilling"
 
 
 def _month(db: Session, as_of: Optional[date]) -> date | None:
+    """Which month-end to show: the one asked for (if loaded) or else the newest. None when no export is loaded."""
     months = cs.months(db)
     if not months:
         return None
@@ -43,6 +44,7 @@ def _month(db: Session, as_of: Optional[date]) -> date | None:
 
 
 def _excel(j: ub.Job | None) -> dict | None:
+    """The few figures the Excel download needs for one job (underbilled, cost, billed, contract, cash, failed checks)."""
     if j is None:
         return None
     return {"under": j.under, "cost": j.cost, "billed": j.billed, "contract": j.contract, "cash": j.cash,
@@ -57,8 +59,10 @@ def _projects(db: Session, user: User) -> dict[str, int]:
 
 @router.get("")
 def schedule(as_of: Optional[date] = None, user: User = Depends(require(TOOL)), db: Session = Depends(get_session)) -> dict:
+    """The month-end underbilling schedule built from the stored CMiC export with the BGI rules, compared with last month
+    and checked formula by formula."""
     month = _month(db, as_of)
-    base = {"months": cs.months(db), "can_load": allows(user.role, TOOL, "write"),
+    base = {"months": cs.months(db), "can_load": user_allows(user, TOOL, "write"),
             "bigquery": {"configured": CONNECTORS["cmic"].is_configured(), "table": settings.bigquery_underbilling_table}}
     if month is None:
         return base | {"as_of": None, "report": None}
@@ -79,22 +83,16 @@ def schedule(as_of: Optional[date] = None, user: User = Depends(require(TOOL)), 
 
 @router.get("/jobs/{code}")
 def job(code: str, as_of: Optional[date] = None, user: User = Depends(require(TOOL)), db: Session = Depends(get_session)) -> dict:
+    """One job's detail for the Underbilling page's drawer: figures, worked formulas, AP by category, sub-jobs, history."""
     month = _month(db, as_of)
-    got = cs.export_for(db, month) if month else None
-    j = got[0].by_code.get(code) if got else None
-    if j is None:
+    d = cs.job_detail(db, code, month) if month else None
+    if d is None:
         raise HTTPException(404, "That job isn't in this month's CMiC export.")
-    history = []
-    for r in db.exec(select(CmicJobRecord).where(CmicJobRecord.job_code == code).order_by(CmicJobRecord.as_of)).all():
-        load = db.get(CmicExportLoad, r.load_id)
-        if load and load.active:
-            history.append({"as_of": r.as_of, "under": r.underbilled_cents})
-    fields = {k: v for k, v in j.as_dict().items() if k not in ("subs", "checks")}
-    return {"as_of": month, "job": fields, "checks": j.checks, "worked": ub.worked(j), "ap": ub.ap_by_category(j),
-            "subs": j.subs, "history": history, "project_id": _projects(db, user).get(code)}
+    return d | {"project_id": _projects(db, user).get(code)}
 
 
 class ExportUpload(BaseModel):
+    """An uploaded CMiC month-end export: file name, the file itself (base64) and, optionally, which month-end it is."""
     filename: str = Field(max_length=200)
     content_base64: str
     as_of: Optional[date] = None
@@ -145,6 +143,7 @@ def refresh_from_bigquery(user: User = Depends(require(TOOL, "write")), db: Sess
 
 
 class ScheduleUpload(BaseModel):
+    """An uploaded issued schedule (the CFO's report): file name and its text."""
     filename: str = Field(max_length=200)
     text: str = Field(max_length=5_000_000)
 
@@ -164,6 +163,7 @@ def upload_schedule(body: ScheduleUpload, user: User = Depends(require(TOOL, "wr
 
 @router.delete("/schedules/{as_of}")
 def remove_schedule(as_of: date, user: User = Depends(require(TOOL, "write")), db: Session = Depends(get_session)) -> dict:
+    """Stop using the issued schedule loaded for a month-end (kept on file, just switched off)."""
     gone = 0
     for s in db.exec(select(IssuedSchedule).where(IssuedSchedule.as_of == as_of, IssuedSchedule.active == True)).all():  # noqa: E712
         s.active = False

@@ -28,10 +28,12 @@ const DEFAULT_PINS = {
   scheduler: ['home', 'schedule', 'lookahead', 'submittals', 'status_report'],
   viewer: ['home', 'schedule', 'submittals', 'rfis', 'directory'],
 };
-const COMPANY_TOOLS = ['portfolio', 'underbilling', 'company_directory', 'ahj_directory', 'integrations', 'users'];
+const COMPANY_TOOLS = ['portfolio', 'underbilling', 'cmic_data', 'cmic_mine', 'company_directory', 'ahj_directory', 'integrations', 'users', 'cheatsheet'];
 const SOURCE_LABEL = { procore: 'Procore', p6: 'Primavera P6', outbuild: 'Outbuild', cmic: 'CMiC', ajaxos: 'AjaxOS' };
 
+/** The tools pinned to your side rail (your own choice, or the default for your role). */
 export const pins = () => (getPref('rail:pins', DEFAULT_PINS[state.user.role] || DEFAULT_PINS.viewer)).filter((id) => tool(id));
+/** A data source's display name ('p6' -> 'Primavera P6'). */
 export const sourceLabel = (s) => SOURCE_LABEL[s] || s;
 
 /** The project to use when someone opens a project tool from a company page. */
@@ -87,8 +89,7 @@ export function buildShell(root) {
     const b = e.target.closest('[data-tb]');
     if (!b) return;
     ({ company: companyMenu, project: projectMenu, tools: toolMenu, search: () => openPalette(), notes: notesMenu,
-      me: userMenu, help: () => underConstruction('Help & training center', { note: 'Guides, short videos and a way to report a problem. Not yet implemented.' }),
-      demo: demoInfo })[b.dataset.tb]?.(b);
+      me: userMenu, help: helpMenu, demo: demoInfo })[b.dataset.tb]?.(b);
   });
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
@@ -164,6 +165,7 @@ function companyMenu(anchor) {
   ]);
 }
 
+/** The project switcher drop-down: search your projects and jump to the same tool on another one. */
 function projectMenu(anchor) {
   popover(anchor, (node, close) => {
     node.classList.add('pswitch');
@@ -202,8 +204,10 @@ function switchProject(pid) {
   go(projectLink(pid, t && t.status === 'live' && t.permission !== 'none' ? t.id : 'home'));
 }
 
+/** The coloured dot for a project's health: green on track, amber at risk, red behind. */
 export const healthDot = (p) => ({ 'On track': 'dot-ok', 'At risk': 'dot-warn', Behind: 'dot-crit' })[p.health?.status] || '';
 
+/** The Tools drop-down: every tool by group, with live ones first and an option to show the ones you can't open. */
 function toolMenu(anchor) {
   popover(anchor, (node, close) => {
     node.classList.add('toolmenu');
@@ -248,6 +252,7 @@ function toolMenu(anchor) {
   });
 }
 
+/** Your account menu: your name and role, dark/light theme, compact or comfortable rows, reset pinned tools, and sign out. */
 function userMenu(anchor) {
   const theme = getPref('theme', 'light');
   menu(anchor, [
@@ -270,6 +275,18 @@ async function resetPreview() {
   }
 }
 
+/** The ? menu: the CheatSheet (opened at the chapter for the page you're on) and the future training center. */
+function helpMenu(anchor) {
+  const here = parseRoute().tool;
+  menu(anchor, [
+    { label: 'How this page works', icon: 'book-marked', onClick: () => go(`#/c/cheatsheet${here && here !== 'cheatsheet' ? `?tool=${here}` : ''}`) },
+    { label: 'CheatSheet contents', icon: 'list-tree', onClick: () => go('#/c/cheatsheet') },
+    { sep: true },
+    { label: 'Help & training center', icon: 'circle-help', onClick: () => underConstruction('Help & training center', { note: 'Guides, short videos and a way to report a problem. Not yet implemented.' }) },
+  ]);
+}
+
+/** Explain what you're looking at: the browser preview (everything runs in this tab) or the server's demo data. */
 function demoInfo() {
   if (window.AjaxOSPreview) {
     openModal({
@@ -294,6 +311,7 @@ function demoInfo() {
 
 // ============================================================================ notifications
 let notes = [];
+/** Fetch your notifications and update the red count on the bell. */
 async function loadNotifications() {
   try { notes = await api.get('/api/notifications'); } catch { notes = []; }
   const unread = notes.filter((n) => !n.read).length;
@@ -302,6 +320,7 @@ async function loadNotifications() {
   badge.classList.toggle('hidden', !unread);
 }
 
+/** The notifications drop-down: newest first, click one to open what it's about, or mark all read. */
 function notesMenu(anchor) {
   popover(anchor, (node, close) => {
     node.classList.add('notes');

@@ -36,6 +36,7 @@ def _d(d: date | None) -> str:
 
 
 def pct(part: float, whole: float) -> float:
+    """part / whole as a percentage with one decimal (0 when the whole is 0)."""
     return round(part / whole * 100, 1) if whole else 0.0
 
 
@@ -43,6 +44,8 @@ def pct(part: float, whole: float) -> float:
 
 
 def schedule_summary(db: Session, project: Project, today: date) -> dict:
+    """The schedule part of the status report: % complete, forecast finish against contract, critical path, float, what's
+    late and the look-ahead."""
     acts = db.exec(select(Activity).where(Activity.project_id == project.id).order_by(Activity.sort_order)).all()
     if not acts:
         return {"available": False}
@@ -107,6 +110,8 @@ def schedule_summary(db: Session, project: Project, today: date) -> dict:
 
 
 def submittal_summary(db: Session, project: Project, today: date) -> dict:
+    """The submittals part of the status report: counts by status, overdue to submit, late back from design, average
+    review time, and the ones that threaten critical work."""
     subs = db.exec(select(Submittal).where(Submittal.project_id == project.id)).all()
     acts = {a.id: a for a in db.exec(select(Activity).where(Activity.project_id == project.id)).all()}
     by_status = Counter(s.status for s in subs)
@@ -151,6 +156,7 @@ def procurement_risk(s: Submittal, act: Activity | None, today: date) -> dict | 
 
 
 def rfi_summary(db: Session, project: Project, today: date) -> dict:
+    """The RFIs part of the status report: open and overdue counts, average days to answer, and cost/schedule impacts."""
     rfis = db.exec(select(RFI).where(RFI.project_id == project.id)).all()
     open_ = [r for r in rfis if r.status == "Open"]
     closed = [r for r in rfis if r.status == "Closed" and r.closed and r.created]
@@ -167,6 +173,7 @@ def rfi_summary(db: Session, project: Project, today: date) -> dict:
 
 
 def field_summary(db: Session, project: Project, today: date) -> dict:
+    """The field part of the status report: manpower over the last 30 days, logs filed, deliveries and inspections."""
     logs = db.exec(select(DailyLog).where(DailyLog.project_id == project.id, DailyLog.log_date >= today - timedelta(days=30))
                    .order_by(DailyLog.log_date)).all()
     series = []
@@ -193,6 +200,8 @@ def field_summary(db: Session, project: Project, today: date) -> dict:
 
 
 def financial_summary(db: Session, project: Project, today: date) -> dict:
+    """The money part of the status report: budget (original, revised, projected), change orders, billing and cash, and
+    underbilling with the same formulas as the Underbilling tool."""
     lines = db.exec(select(BudgetLine).where(BudgetLine.project_id == project.id)).all()
     cos = db.exec(select(ChangeOrder).where(ChangeOrder.project_id == project.id)).all()
     periods = db.exec(select(BillingPeriod).where(BillingPeriod.project_id == project.id).order_by(BillingPeriod.period_end)).all()
@@ -234,6 +243,7 @@ def financial_summary(db: Session, project: Project, today: date) -> dict:
 
 
 def _job_input(project: Project, p: BillingPeriod, prior: BillingPeriod | None) -> JobInput:
+    """One billing month turned into the underbilling engine's input for this project."""
     return JobInput(
         job_code=project.cmic_job_code or project.number, job_name=project.name, project_executive=project.project_executive,
         start_date=project.start_date, contract_value=p.contract_value_cents, cost_to_date=p.cost_to_date_cents,
@@ -252,6 +262,7 @@ def run_checks(project: Project, sched: dict, subs: dict, fin: dict, field: dict
     checks = []
 
     def add(cid, label, ok, detail, systems, warn=False):
+        """Record one validation check: its id, what it checks, pass/warn/fail, the detail, and which systems it compared."""
         checks.append({"id": cid, "label": label, "ok": ok, "level": "pass" if ok else ("warn" if warn else "fail"),
                        "detail": detail, "systems": systems})
 
@@ -323,6 +334,7 @@ def health(sched: dict, fin: dict) -> dict:
 
 
 def sources_status(db: Session) -> list[dict]:
+    """When each source system (P6, Procore, CMiC) last synced successfully, and whether it's live or demo."""
     out = []
     for key, label in (("p6", "Primavera P6"), ("procore", "Procore"), ("cmic", "CMiC")):
         last = db.exec(select(SyncRun).where(SyncRun.connector == key, SyncRun.ok == True).order_by(SyncRun.finished_at.desc())).first()  # noqa: E712
@@ -331,6 +343,8 @@ def sources_status(db: Session) -> list[dict]:
 
 
 def build_report(db: Session, project: Project, today: date | None = None) -> dict:
+    """The whole status report for a project: schedule, submittals, RFIs, field and money summaries, the cross-system
+    validation checks, and an overall health verdict."""
     today = today or date.today()
     sched = schedule_summary(db, project, today)
     subs = submittal_summary(db, project, today)

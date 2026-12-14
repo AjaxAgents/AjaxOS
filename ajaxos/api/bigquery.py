@@ -23,6 +23,8 @@ router = APIRouter(prefix="/api/integrations/bigquery", tags=["bigquery"])
 
 
 def _library_available() -> bool:
+    """Is Google's BigQuery library installed on this server? (It's optional; without it the BigQuery page explains how
+    to add it.)"""
     try:
         import google.cloud.bigquery  # noqa: F401, PLC0415
     except ImportError:
@@ -44,6 +46,8 @@ def _call(fn, *args, **kwargs):
 
 @router.get("")
 def status(user: User = Depends(require("integrations", "admin"))) -> dict:
+    """The BigQuery settings page: is it set up, which project/dataset, the last safety check of its credentials, and how
+    the CMiC field map lines up."""
     bq = shared()
     entries, problems = cmic_mapping.load(settings.bigquery_map_file)
     report = bq.last_report()
@@ -86,11 +90,13 @@ def run_check(user: User = Depends(require("integrations", "admin")), db: Sessio
 
 @router.get("/tables")
 def tables(user: User = Depends(require("integrations", "admin"))) -> list[dict]:
+    """List the tables in the CMiC dataset (names only - no data)."""
     return _call(shared().tables)
 
 
 @router.get("/tables/{table}")
 def table_schema(table: str, user: User = Depends(require("integrations", "admin"))) -> dict:
+    """List one table's columns (names and types only), marking which ones the CMiC field map already uses."""
     entries, _ = cmic_mapping.load(settings.bigquery_map_file)
     used = {c: f"{k}.{f}" for k, e in (entries or {}).items() if e.table == table for f, c in e.fields.items()}
     columns = _call(shared().schema, table)
@@ -99,6 +105,8 @@ def table_schema(table: str, user: User = Depends(require("integrations", "admin
 
 @router.get("/tables/{table}/preview")
 def table_preview(table: str, user: User = Depends(require("integrations", "admin")), db: Session = Depends(get_session)) -> dict:
+    """Show the first 20 rows of one table so an admin can check the mapping. Read-only, size-capped, and written to the
+    audit trail."""
     out = _call(shared().preview, table, 20)
     audit(db, user, "bigquery.preview", table, None, {"rows": len(out["rows"])})
     db.commit()

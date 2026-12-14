@@ -22,6 +22,10 @@ import { printPage, toast } from '../ui/overlay.js';
 
 const TONE = { 'On track': 'ok', 'At risk': 'warn', Behind: 'crit' };
 
+/**
+ * The Status Report page: the live report (schedule, submittals, RFIs, field, money and the cross-system checks), saved
+ * snapshots, and print.
+ */
 export async function render(ctx) {
   const pid = ctx.project.id;
   const write = can('status_report', 'write');

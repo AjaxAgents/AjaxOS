@@ -5,14 +5,17 @@ can press "Test" or "Sync now", and can change someone's role.
 """
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session, col, select
 
+from ..config import settings
 from ..connectors import CONNECTORS
 from ..db import get_session
 from ..models import AuditEvent, Company, Contact, Project, SyncRun, User
-from ..registry import ROLES
+from ..registry import ROLES, gate_open
 from ..security import current_user, load_project, require
 from .auth import user_out
 from .common import audit
@@ -22,6 +25,8 @@ router = APIRouter(prefix="/api", tags=["admin"])
 
 @router.get("/integrations")
 def integrations(user: User = Depends(require("integrations", "admin")), db: Session = Depends(get_session)) -> list[dict]:
+    """List every outside-system connection (Procore, P6, Outbuild, CMiC) with its status and its last five sync runs.
+    Admins only."""
     out = []
     for key, c in CONNECTORS.items():
         runs = db.exec(select(SyncRun).where(SyncRun.connector == key).order_by(col(SyncRun.started_at).desc()).limit(5)).all()
@@ -31,6 +36,7 @@ def integrations(user: User = Depends(require("integrations", "admin")), db: Ses
 
 @router.post("/integrations/{key}/test")
 def test_integration(key: str, user: User = Depends(require("integrations", "admin"))) -> dict:
+    """Ask one connector to check it can reach its system (a harmless 'are you there?'), without copying any data."""
     c = CONNECTORS.get(key)
     if c is None:
         raise HTTPException(404, "Unknown connector.")
@@ -40,6 +46,7 @@ def test_integration(key: str, user: User = Depends(require("integrations", "adm
 
 @router.post("/integrations/{key}/sync/{pid}")
 def sync_integration(key: str, pid: int, user: User = Depends(require("integrations", "admin")), db: Session = Depends(get_session)) -> dict:
+    """Pull the latest data from one connector into one project now, and note it in the audit trail."""
     c = CONNECTORS.get(key)
     if c is None:
         raise HTTPException(404, "Unknown connector.")
@@ -52,32 +59,49 @@ def sync_integration(key: str, pid: int, user: User = Depends(require("integrati
 
 @router.get("/users")
 def users(user: User = Depends(require("users", "admin")), db: Session = Depends(get_session)) -> dict:
-    return {"users": [user_out(u) | {"is_active": u.is_active} for u in db.exec(select(User).order_by(User.name)).all()],
-            "roles": [{"id": k, **v} for k, v in ROLES.items()]}
+    """Everyone who can sign in, what role they have and whether they can see CMiC data, plus the list of roles to choose
+    from."""
+    return {"users": [_admin_view(u) for u in db.exec(select(User).order_by(User.name)).all()],
+            "roles": [{"id": k, **v} for k, v in ROLES.items()], "cmic_domains": list(settings.cmic_email_domains)}
 
 
-class RoleBody(BaseModel):
-    role: str
+def _admin_view(u: User) -> dict:
+    """A user as the Users page shows them, including whether they can see CMiC data right now."""
+    return user_out(u) | {"is_active": u.is_active, "cmic_access": u.cmic_access or "auto", "cmic_ok": gate_open(u, "cmic")}
+
+
+class UserChange(BaseModel):
+    """What an admin may change about a person: their role, and their CMiC access (auto = by email, always, or never)."""
+    role: Optional[str] = None
+    cmic_access: Optional[str] = None  # auto, always or never
 
 
 @router.patch("/users/{uid}")
-def set_role(uid: int, body: RoleBody, user: User = Depends(require("users", "admin")), db: Session = Depends(get_session)) -> dict:
+def change_user(uid: int, body: UserChange, user: User = Depends(require("users", "admin")), db: Session = Depends(get_session)) -> dict:
+    """Change someone's role and/or whether they may see CMiC data. Every change is audited."""
     target = db.get(User, uid)
     if target is None:
         raise HTTPException(404, "User not found.")
-    if body.role not in ROLES:
-        raise HTTPException(422, "Unknown role.")
-    if target.id == user.id and body.role != "admin":
-        raise HTTPException(422, "You can't remove your own admin role.")
-    old, target.role = target.role, body.role
+    if body.role is not None:
+        if body.role not in ROLES:
+            raise HTTPException(422, "Unknown role.")
+        if target.id == user.id and body.role != "admin":
+            raise HTTPException(422, "You can't remove your own admin role.")
+        old, target.role = target.role, body.role
+        audit(db, user, "user.role", target.email, None, {"from": old, "to": body.role})
+    if body.cmic_access is not None:
+        if body.cmic_access not in ("auto", "always", "never"):
+            raise HTTPException(422, "CMiC access must be auto, always or never.")
+        old, target.cmic_access = target.cmic_access or "auto", body.cmic_access
+        audit(db, user, "user.cmic_access", target.email, None, {"from": old, "to": body.cmic_access})
     db.add(target)
-    audit(db, user, "user.role", target.email, None, {"from": old, "to": body.role})
     db.commit()
-    return user_out(target)
+    return _admin_view(target)
 
 
 @router.get("/audit")
 def audit_log(user: User = Depends(require("users", "admin")), db: Session = Depends(get_session)) -> list[dict]:
+    """The last 200 things people changed, newest first, with names and project numbers filled in. Admins only."""
     events = db.exec(select(AuditEvent).order_by(col(AuditEvent.at).desc()).limit(200)).all()
     names = {u.id: u.name for u in db.exec(select(User)).all()}
     numbers = {p.id: p.number for p in db.exec(select(Project)).all()}
@@ -86,6 +110,7 @@ def audit_log(user: User = Depends(require("users", "admin")), db: Session = Dep
 
 @router.get("/companies")
 def companies(user: User = Depends(current_user), db: Session = Depends(get_session)) -> list[dict]:
+    """Every company in the directory (subcontractors, suppliers, designers) with its contacts."""
     out = []
     for c in db.exec(select(Company).order_by(Company.name)).all():
         contacts = db.exec(select(Contact).where(Contact.company_id == c.id)).all()

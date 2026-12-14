@@ -19,6 +19,10 @@ import { confirmDialog, toast } from '../ui/overlay.js';
 
 const SKY = ['Sunny', 'Mostly sunny', 'Partly cloudy', 'Cloudy', 'Light rain', 'Scattered showers', 'Rain', 'Thunderstorms', 'Fog', 'Windy'];
 
+/**
+ * The Daily Log page: pick a day, see and edit its weather, manpower, notes and delays, with that day's deliveries,
+ * inspections and scheduled work pulled in.
+ */
 export async function render(ctx) {
   const pid = ctx.project.id;
   const write = can('daily_log', 'write');

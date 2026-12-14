@@ -73,6 +73,8 @@ def field_type(name: str) -> str:
 
 @dataclass(frozen=True)
 class Entry:
+    """One line of the CMiC field map: which kind of record, which BigQuery table, which column holds the job number,
+    which column feeds each AjaxOS field, any fixed filters, and whether money is in dollars or cents."""
     kind: str
     table: str
     job_column: str
@@ -170,6 +172,8 @@ def to_cents(value: Any, unit: str) -> int:
 
 
 def to_date(value: Any) -> dt.date | None:
+    """Read a date from whatever BigQuery hands back (a date, a timestamp, or text like 2026-11-30 or 11/30/2026). Blank
+    stays blank."""
     if value in (None, ""):
         return None
     if isinstance(value, dt.datetime):

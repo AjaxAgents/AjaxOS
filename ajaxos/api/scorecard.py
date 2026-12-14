@@ -25,6 +25,7 @@ TOOL = "scorecard"
 
 
 def _month(month: Optional[str]) -> str:
+    """Which month to show ('2026-12'): the one asked for, or this month. Refuses anything that isn't YYYY-MM."""
     m = month or today().strftime("%Y-%m")
     if not sc.MONTH.match(m):
         raise HTTPException(422, "Month must look like 2026-12.")
@@ -32,6 +33,8 @@ def _month(month: Optional[str]) -> str:
 
 
 def _items(db: Session, include_retired: bool = False) -> list[ScorecardItem]:
+    """The monthly checklist's items in order (adding the standard ones the first time), leaving out retired ones unless
+    asked."""
     sc.ensure_items(db)
     q = select(ScorecardItem).order_by(ScorecardItem.sort_order, ScorecardItem.id)
     items = db.exec(q).all()
@@ -39,6 +42,8 @@ def _items(db: Session, include_retired: bool = False) -> list[ScorecardItem]:
 
 
 def checklist(db: Session, project_id: int, month: str, items: list[ScorecardItem] | None = None) -> list[dict]:
+    """One project's checklist for one month: every item with its due date, done or not, who did it, and its status
+    (SC-1)."""
     items = items if items is not None else _items(db)
     entries = {e.item_id: e for e in db.exec(select(ScorecardEntry).where(ScorecardEntry.project_id == project_id,
                                                                           ScorecardEntry.month == month)).all()}
@@ -56,6 +61,7 @@ def checklist(db: Session, project_id: int, month: str, items: list[ScorecardIte
 
 @router.get("/projects/{pid}/scorecard")
 def project_scorecard(pid: int, month: Optional[str] = None, user: User = Depends(require(TOOL)), db: Session = Depends(get_session)) -> dict:
+    """A project's monthly scorecard: the checklist, hints from AjaxOS data that an item looks done, and the score."""
     load_project(db, user, pid)
     m = _month(month)
     rows = checklist(db, pid, m)
@@ -67,6 +73,7 @@ def project_scorecard(pid: int, month: Optional[str] = None, user: User = Depend
 
 
 class EntryBody(BaseModel):
+    """Ticking or editing one checklist item: done or not, a different due date, or a note."""
     done: Optional[bool] = None
     due: Optional[date] = None
     clear_due: bool = False
@@ -76,6 +83,7 @@ class EntryBody(BaseModel):
 @router.patch("/projects/{pid}/scorecard/{month}/{item_id}")
 def update_entry(pid: int, month: str, item_id: int, body: EntryBody, user: User = Depends(require(TOOL, "write")),
                  db: Session = Depends(get_session)) -> dict:
+    """Tick, untick or edit one checklist item for one month (who and when are recorded and audited)."""
     p = load_project(db, user, pid)
     m = _month(month)
     item = db.get(ScorecardItem, item_id)
@@ -105,6 +113,7 @@ def update_entry(pid: int, month: str, item_id: int, body: EntryBody, user: User
 
 @router.get("/projects/{pid}/scorecard-history")
 def history(pid: int, user: User = Depends(require(TOOL)), db: Session = Depends(get_session)) -> list[dict]:
+    """A project's score for every month it has entries, newest first."""
     load_project(db, user, pid)
     items = _items(db)
     months = {today().strftime("%Y-%m")} | set(db.exec(select(ScorecardEntry.month).where(ScorecardEntry.project_id == pid)).all())
@@ -113,6 +122,7 @@ def history(pid: int, user: User = Depends(require(TOOL)), db: Session = Depends
 
 @router.get("/scorecard/regional")
 def regional(month: Optional[str] = None, user: User = Depends(require(TOOL)), db: Session = Depends(get_session)) -> dict:
+    """Every visible project's score for one month side by side - the regional scorecard."""
     m = _month(month)
     items = _items(db)
     ids = visible_project_ids(db, user)
@@ -144,6 +154,7 @@ def export(month: Optional[str] = None, user: User = Depends(require(TOOL)), db:
 
 
 class ItemBody(BaseModel):
+    """A new checklist item: its title, category, the day of the month it's due and where it comes from."""
     title: str = Field(min_length=2, max_length=120)
     category: str
     due_day: int = Field(ge=1, le=31)
@@ -151,12 +162,14 @@ class ItemBody(BaseModel):
 
 
 def _can_edit_checklist(user: User) -> None:
+    """Only executives and administrators may change the shared checklist itself."""
     if user.role not in ("admin", "executive"):
         raise HTTPException(403, "Only executives and administrators change the shared checklist.")
 
 
 @router.post("/scorecard/items")
 def add_item(body: ItemBody, user: User = Depends(require(TOOL, "write")), db: Session = Depends(get_session)) -> dict:
+    """Add an item to the shared monthly checklist (executives and admins only)."""
     _can_edit_checklist(user)
     if body.category not in sc.CATEGORIES:
         raise HTTPException(422, f"Category must be one of: {', '.join(sc.CATEGORIES)}.")

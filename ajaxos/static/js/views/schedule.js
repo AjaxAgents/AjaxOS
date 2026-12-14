@@ -29,6 +29,10 @@ const ZOOM = { week: 22, month: 6, quarter: 2.2 }; // pixels per calendar day
 const ROW = 30;
 const FILTERS = [['all', 'All'], ['critical', 'Critical'], ['progress', 'In progress'], ['3wk', 'Next 3 weeks'], ['6wk', 'Next 6 weeks']];
 
+/**
+ * The Schedule page: a fast Gantt of the P6/Outbuild schedule with the critical path, float, filters, zoom, progress
+ * updates and the CPM recalculate button.
+ */
 export async function render(ctx) {
   const pid = ctx.project.id;
   let data = await api.get(`/api/projects/${pid}/schedule`);

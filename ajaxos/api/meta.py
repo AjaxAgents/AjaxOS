@@ -23,6 +23,7 @@ router = APIRouter(prefix="/api", tags=["meta"])
 
 @router.get("/meta/app")
 def app_info(user: User = Depends(current_user)) -> dict:
+    """Facts about this AjaxOS: its version, whether it's running on demo data, and how each connector is set up."""
     return {
         "version": __version__,
         "demo_mode": settings.demo_mode,
@@ -32,11 +33,13 @@ def app_info(user: User = Depends(current_user)) -> dict:
 
 @router.get("/meta/tools")
 def tools(user: User = Depends(current_user)) -> dict:
-    return {"categories": CATEGORY_ORDER, "tools": tools_for(user.role)}
+    """The tools menu for this person: every tool with its group, status and what this person may do with it."""
+    return {"categories": CATEGORY_ORDER, "tools": tools_for(user)}
 
 
 @router.get("/meta/permissions")
 def permissions(user: User = Depends(require("users", "read"))) -> dict:
+    """The whole who-can-do-what grid (every role x every tool), for the Users & Permissions page."""
     return permission_matrix()
 
 
@@ -44,16 +47,19 @@ def permissions(user: User = Depends(require("users", "read"))) -> dict:
 
 
 class PrefBody(BaseModel):
+    """A saved preference's value (any JSON: a layout, a column order, a theme...)."""
     value: object = None
 
 
 @router.get("/prefs")
 def get_prefs(user: User = Depends(current_user), db: Session = Depends(get_session)) -> dict:
+    """Every preference this person has saved (layouts, columns, pins, theme), so the website can set itself up their way."""
     return {p.key: p.value for p in db.exec(select(Preference).where(Preference.user_id == user.id)).all()}
 
 
 @router.put("/prefs/{key}")
 def put_pref(key: str, body: PrefBody, user: User = Depends(current_user), db: Session = Depends(get_session)) -> dict:
+    """Save one preference for this person."""
     if len(key) > 120:
         raise HTTPException(400, "Preference key too long.")
     pref = db.get(Preference, (user.id, key)) or Preference(user_id=user.id, key=key)
@@ -65,6 +71,7 @@ def put_pref(key: str, body: PrefBody, user: User = Depends(current_user), db: S
 
 @router.delete("/prefs/{key}")
 def delete_pref(key: str, user: User = Depends(current_user), db: Session = Depends(get_session)) -> dict:
+    """Forget one of this person's preferences (back to the default)."""
     pref = db.get(Preference, (user.id, key))
     if pref:
         db.delete(pref)
@@ -77,12 +84,14 @@ def delete_pref(key: str, user: User = Depends(current_user), db: Session = Depe
 
 @router.get("/notifications")
 def notifications(user: User = Depends(current_user), db: Session = Depends(get_session)) -> list[dict]:
+    """This person's 50 most recent notifications, newest first."""
     rows = db.exec(select(Notification).where(Notification.user_id == user.id).order_by(col(Notification.created_at).desc()).limit(50)).all()
     return [n.model_dump() for n in rows]
 
 
 @router.post("/notifications/{nid}/read")
 def mark_read(nid: int, user: User = Depends(current_user), db: Session = Depends(get_session)) -> dict:
+    """Mark one of your notifications as read."""
     n = db.get(Notification, nid)
     if n and n.user_id == user.id:
         n.read = True
@@ -93,6 +102,7 @@ def mark_read(nid: int, user: User = Depends(current_user), db: Session = Depend
 
 @router.post("/notifications/read-all")
 def mark_all_read(user: User = Depends(current_user), db: Session = Depends(get_session)) -> dict:
+    """Mark all of your notifications as read."""
     for n in db.exec(select(Notification).where(Notification.user_id == user.id, Notification.read == False)).all():  # noqa: E712
         n.read = True
         db.add(n)

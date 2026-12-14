@@ -14,6 +14,7 @@ import { esc } from '../core/dom.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
+/** Round a chart's top value up to a tidy number (1, 2, 2.5 or 5 times a power of ten) so the gridlines read well. */
 function niceMax(v) {
   if (v <= 0) return 1;
   const p = 10 ** Math.floor(Math.log10(v));
@@ -35,11 +36,13 @@ function responsive(host, draw) {
   return () => ro.disconnect();
 }
 
+/** The colour key under a chart (only when it has two or more series). */
 function legend(series) {
   if (series.length < 2) return '';
   return `<div class="chart-legend">${series.map((s) => `<span><i class="${s.dashed ? 'dash' : ''}" style="--c:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>`;
 }
 
+/** The small box that follows the mouse over a chart, showing the values under it. */
 function tooltip(host) {
   let tip = host.querySelector('.chart-tip');
   if (!tip) { tip = document.createElement('div'); tip.className = 'chart-tip'; host.append(tip); }

@@ -9,6 +9,10 @@
 // Works with mouse, pen and touch (Pointer Events), and in any layout.
 // ============================================================================
 
+/**
+ * Let people drag items in a list (or grid) into a new order with the mouse, finger or keyboard, then call onEnd with the
+ * new order so it can be saved.
+ */
 export function sortable(container, { items = '[data-id]', handle = null, onEnd, enabled = () => true } = {}) {
   let drag = null;
 

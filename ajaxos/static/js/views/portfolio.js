@@ -17,6 +17,10 @@ import { DataTable } from '../ui/table.js';
 
 const TONE = { 'On track': 'ok', 'At risk': 'warn', Behind: 'crit' };
 
+/**
+ * The Portfolio page: every project you can see, as cards or a table, with health, schedule variance and (if you may see
+ * money) contract value.
+ */
 export async function render(ctx) {
   await refreshProjects();
   const ps = state.projects;
@@ -57,6 +61,7 @@ export async function render(ctx) {
   draw();
 }
 
+/** One project card: banner, health, % complete, finish-date variance and key counts. */
 function card(p, showMoney) {
   const variance = p.variance_days;
   return html`<a class="pcard" href="${projectLink(p.id, 'home')}">
@@ -83,6 +88,7 @@ function card(p, showMoney) {
     </div></a>`;
 }
 
+/** The portfolio as a sortable table instead of cards. */
 function drawTable(host, ps, showMoney) {
   const cols = [
     { key: 'health', label: '', width: '28px', value: (p) => p.health.status, render: (p) => html`<span class="dot ${healthDot(p)}" title="${p.health.status}"></span>`, filter: true },

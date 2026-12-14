@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session
 
 from . import __version__
-from .api import admin, auth, bigquery, field, financials, meta, pm, projects, reports, schedule, scorecard, underbilling
+from .api import admin, auth, bigquery, cheatsheet, cmic, field, financials, meta, pm, projects, reports, schedule, scorecard, underbilling
 from .api import health as submittal_health
 from .config import PACKAGE_DIR, settings
 from .db import engine, init_db
@@ -56,9 +56,13 @@ class SecurityMiddleware:
     """
 
     def __init__(self, app):
+        """Wrap the app: every request passes through this guard first."""
         self.app = app
 
     async def __call__(self, scope, receive, send):
+        """For each request: refuse changes to the API that lack the X-AjaxOS: 1 header (stops other websites making your
+        browser act for you), then add the safety headers (content security policy, no-sniff, caching rules) to every
+        reply."""
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         path = scope.get("path", "")
@@ -72,6 +76,8 @@ class SecurityMiddleware:
             return
 
         async def send_with_headers(message):
+            """Add the safety headers as the reply goes out, plus a caching rule: API answers are never stored, website
+            files are re-checked each visit."""
             if message["type"] == "http.response.start":
                 extra = list(SECURITY_HEADERS)
                 if not any(k.lower() == b"cache-control" for k, _ in message.get("headers", [])):
@@ -88,11 +94,12 @@ async def lifespan(_app: FastAPI):
     init_db()
     if settings.demo_mode:
         from .services.demo_cmic import ensure_demo_cmic
-        from .services.seed import seed_demo
+        from .services.seed import ensure_demo_guest, seed_demo
 
         with Session(engine) as db:
             seed_demo(db)
             ensure_demo_cmic(db)  # also fills databases made before the CMiC export store existed
+            ensure_demo_guest(db)  # the outside-company account that can't see CMiC data
     yield
 
 
@@ -102,11 +109,12 @@ def create_app(serve_website: bool = True) -> FastAPI:
                   docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
     app.add_middleware(SecurityMiddleware)
 
-    for module in (auth, meta, projects, schedule, pm, submittal_health, field, financials, underbilling, reports, scorecard, bigquery, admin):
+    for module in (auth, meta, projects, schedule, pm, submittal_health, field, financials, underbilling, cmic, reports, scorecard, bigquery, admin, cheatsheet):
         app.include_router(module.router)
 
     @app.get("/api/health", include_in_schema=False)
     def health() -> dict:
+        """A tiny 'are you alive?' answer for uptime checks and the deployment platform."""
         return {"ok": True, "version": __version__}
 
     if serve_website:

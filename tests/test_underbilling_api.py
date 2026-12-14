@@ -48,11 +48,13 @@ def test_job_detail_shows_every_formula_and_ap_by_category(admin):
     assert admin.get("/api/company/underbilling/jobs/NOPE").status_code == 404
 
 
-def test_roles(pm, superintendent, viewer):
+def test_roles(pm, superintendent, viewer, guest):
     assert pm.get("/api/company/underbilling").status_code == 200
     assert pm.get("/api/company/underbilling").json()["can_load"] is False
-    assert superintendent.get("/api/company/underbilling").status_code == 403
-    assert viewer.get("/api/company/underbilling/workbook").status_code == 403
+    assert superintendent.get("/api/company/underbilling").status_code == 200  # company email: sees CMiC data
+    assert viewer.get("/api/company/underbilling/workbook").status_code == 200
+    r = guest.get("/api/company/underbilling")  # outside email: no CMiC data at any role
+    assert r.status_code == 403 and "company email" in r.json()["detail"]
     body = {"filename": "x.xlsx", "content_base64": B64(_xlsx(sample_rows()))}
     assert pm.post("/api/company/underbilling/exports", json=body).status_code == 403
 

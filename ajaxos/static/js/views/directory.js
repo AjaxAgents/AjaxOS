@@ -14,6 +14,7 @@ import { DataTable } from '../ui/table.js';
 
 const KIND = { ajax: 'Ajax', subcontractor: 'Subcontractor', architect: 'Architect', engineer: 'Engineer', supplier: 'Supplier', owner: 'Owner' };
 
+/** A company's drawer: kind, trade, phone, email and its people. */
 function companyDrawer(c) {
   openDrawer({
     title: c.name, sub: html`<span class="pill plain">${KIND[c.kind] || c.kind}</span><span>${c.trade}</span>`,
@@ -34,6 +35,7 @@ const columns = [
   { key: 'contacts', label: 'People', num: true, value: (c) => c.contacts.length },
 ];
 
+/** A project's Directory: the team and the companies working on it. */
 export async function renderProject(ctx) {
   const d = await api.get(`/api/projects/${ctx.project.id}/directory`);
   if (!ctx.isCurrent()) return;
@@ -45,6 +47,7 @@ export async function renderProject(ctx) {
   new DataTable(ctx.main.querySelector('[data-slot=t]'), { id: 'directory', rows: d.companies, columns, searchPlaceholder: 'Search companies and trades', onRowClick: companyDrawer, footNote: `Owner: ${d.client}` });
 }
 
+/** The Company Directory: every subcontractor, supplier and design firm. */
 export async function renderCompany(ctx) {
   const rows = await api.get('/api/companies');
   if (!ctx.isCurrent()) return;

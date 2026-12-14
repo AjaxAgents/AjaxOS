@@ -28,6 +28,7 @@ class XlsxError(ValueError):
 
 
 def _local(tag: str) -> str:
+    """An XML tag without its namespace ('{...}row' -> 'row')."""
     return tag.rsplit("}", 1)[-1]
 
 
@@ -42,6 +43,7 @@ def _text_of(el) -> str:
 
 
 def _col_index(ref: str) -> int:
+    """A cell reference's column as a number ('C7' -> 2, 'AA1' -> 26)."""
     n = 0
     for ch in ref:
         if not ch.isalpha():
@@ -65,6 +67,7 @@ def read_workbook(data: bytes, preferred_sheet: str | None = None) -> dict:
         raise XlsxError("This file is a ZIP but not an Excel workbook.")
 
     def xml(name: str):
+        """Read one part of the .xlsx (it's a zip of XML files), or None if it isn't there."""
         return ET.fromstring(z.read(name)) if name in names else None
 
     rels = {r.get("Id"): r.get("Target") for r in xml("xl/_rels/workbook.xml.rels").iter() if _local(r.tag) == "Relationship"}
@@ -137,6 +140,7 @@ _FORMATS = {"text": 0, "bold": 1, "money": 2, "money_bold": 3, "date": 4, "pct":
 
 
 def _styles_xml() -> str:
+    """The workbook's styles part: the number formats used (money, dates, percentages) and bold headers."""
     return (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<styleSheet xmlns="{_NS[1:-1]}">'
@@ -166,6 +170,7 @@ def _styles_xml() -> str:
 
 
 def _col_name(i: int) -> str:
+    """A column number as letters (0 -> 'A', 26 -> 'AA')."""
     s = ""
     i += 1
     while i:
@@ -175,10 +180,12 @@ def _col_name(i: int) -> str:
 
 
 def _serial(d: date) -> int:
+    """A date as Excel's day number (days since 30 Dec 1899)."""
     return (d - date(1899, 12, 30)).days
 
 
 def _cell(ref: str, value, fmt: str | None) -> str:
+    """One cell's XML: numbers, dates, true/false or text, with the right format."""
     if value is None or value == "":
         return ""
     style = _FORMATS.get(fmt or "text", 0)
