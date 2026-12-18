@@ -80,7 +80,7 @@ one-time code (7 days). Tools whose system isn't connected show "to be implement
 `curl -fsSLO https://raw.githubusercontent.com/AjaxAgents/AjaxOS/main/deploy/azure/spend-cap.sh && bash spend-cap.sh --test`
 adds a monthly budget on the `AjaxOS` resource group ($15 by default; `LIMIT=` to change) that emails at 50% and on
 a forecast overrun, and at 80% calls a Logic App that **stops** the container app (a stopped app costs nothing).
-Another Logic App starts it again at 00:10 UTC on the 1st. Both may only start/stop that one app (custom role
+Another Logic App starts it again on the 1st (00:10 UTC, with retries at 06:10, 12:10 and 18:10). Both may only start/stop that one app (custom role
 "AjaxOS site switch"). Azure's cost data lags 8-24 hours, hence 80% rather than 100%. `--test` flips the switch
 once to prove it. While the app is stopped, deploys skip it instead of starting it (provision.sh).
 
