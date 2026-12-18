@@ -69,6 +69,12 @@ def _domains(raw: str) -> tuple[str, ...]:
     return tuple(d.strip().lower().lstrip("@") for d in raw.split(",") if d.strip())
 
 
+def _https(raw: str) -> str:
+    """An https:// address without a trailing slash, or "" for anything else (so a typo can't make an odd link)."""
+    url = raw.strip().rstrip("/")
+    return url if url.startswith("https://") and " " not in url and len(url) < 300 else ""
+
+
 def _emails(raw: str) -> tuple[str, ...]:
     """A comma-separated list of email addresses, lower-cased; anything without an @ is dropped."""
     return tuple(e.strip().lower() for e in raw.split(",") if "@" in e)
@@ -137,6 +143,10 @@ class Settings:
     # A one-time code, kept as a server secret, that lets an admin email above choose its first password. It stops
     # working for that person as soon as they have set one. Blank = only admin-issued codes work.
     setup_code: str = field(default_factory=lambda: os.environ.get("AJAXOS_SETUP_CODE", "").strip())
+    # Where the separate demo site lives (its own server and made-up data, e.g. https://ajaxos-demo...). When set, the
+    # live site's sign-in page shows a "Demo" button that opens it signed in as the demo administrator. Only https://
+    # addresses are used; anything else is ignored. The demo can never see the live site's data: it's another server.
+    demo_url: str = field(default_factory=lambda: _https(os.environ.get("AJAXOS_DEMO_URL", "")))
 
     # ---- Google BigQuery: the CMiC data mart, READ-ONLY (see docs/BIGQUERY.md) ----
     # Which Google Cloud project and dataset hold the CMiC tables. Kept out of the code on purpose

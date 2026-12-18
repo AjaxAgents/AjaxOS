@@ -25,6 +25,7 @@ out = {}
 with TestClient(create_app()) as c:
     c.headers.update(H)
     out["demo_accounts"] = c.get("/api/auth/demo-accounts").json()
+    out["demo_link"] = c.get("/api/auth/demo-link").json()
     out["login_before"] = c.post("/api/auth/login", json={"email": "boss@ajaxbuilding.com", "password": ""}).status_code
     out["setup_wrong"] = c.post("/api/auth/setup", json={"email": "boss@ajaxbuilding.com", "code": "WRONG-CODE-0000", "password": "a long enough password"}).status_code
     out["setup_stranger"] = c.post("/api/auth/setup", json={"email": "stranger@ajaxbuilding.com", "code": "live-test-2026", "password": "a long enough password"}).status_code
@@ -55,7 +56,8 @@ def test_live_site_has_no_demo_data_and_waits_for_its_connectors():
     tmp = Path(tempfile.mkdtemp(prefix="ajaxos-live-"))
     env = {k: v for k, v in os.environ.items() if not k.startswith(("AJAXOS_", "PROCORE_", "P6_", "OUTBUILD_", "CMIC_", "GOOGLE_"))}
     env.update({"AJAXOS_DATABASE_URL": f"sqlite:///{tmp}/live.db", "AJAXOS_DEMO_MODE": "0",
-                "AJAXOS_ADMIN_EMAILS": "boss@ajaxbuilding.com", "AJAXOS_SETUP_CODE": "LIVE-TEST-2026"})
+                "AJAXOS_ADMIN_EMAILS": "boss@ajaxbuilding.com", "AJAXOS_SETUP_CODE": "LIVE-TEST-2026",
+                "AJAXOS_DEMO_URL": "https://demo.example.test/"})
     run = subprocess.run([sys.executable, "-c", SCRIPT], env=env, cwd=Path(__file__).resolve().parents[1],
                          capture_output=True, text=True, timeout=120)
     assert run.returncode == 0, run.stderr[-3000:]
@@ -63,6 +65,7 @@ def test_live_site_has_no_demo_data_and_waits_for_its_connectors():
 
     # Nothing made-up: no demo accounts, projects, building departments or other people.
     assert out["demo_accounts"] == [] and out["projects"] == [] and out["ahj"] == []
+    assert out["demo_link"] == {"url": "https://demo.example.test"}  # the Demo button goes to the separate demo site
     assert out["users"] == ["boss@ajaxbuilding.com"]
     assert out["app"]["demo_mode"] is False and set(out["app"]["connectors"].values()) == {"off"}
 

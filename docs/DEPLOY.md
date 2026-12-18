@@ -76,6 +76,12 @@ untouched), makes the given emails administrators, and stores a one-time setup c
 page choose "First time here? Use a setup code". After that, add people on Users & Permissions: each gets their own
 one-time code (7 days). Tools whose system isn't connected show "to be implemented" until it is.
 
+**Demo site next to the live one.** Every deploy also updates a second app, `ajaxos-demo`, created the first time
+from the same recipe: demo mode, made-up data, its own database file (`/data/ajaxos.db`). Point the live site at it
+once and its sign-in page gets a **Demo** button that opens the demo signed in as the demo administrator:
+`az containerapp update -n ajaxos -g AjaxOS --set-env-vars AJAXOS_DEMO_URL=https://$(az containerapp show -n ajaxos-demo -g AjaxOS --query properties.configuration.ingress.fqdn -o tsv)`.
+The spend cap switches both apps off and on together.
+
 **Spend cap.** Azure budgets only send emails, so
 `curl -fsSLO https://raw.githubusercontent.com/AjaxAgents/AjaxOS/main/deploy/azure/spend-cap.sh && bash spend-cap.sh --test`
 adds a monthly budget on the `AjaxOS` resource group ($15 by default; `LIMIT=` to change) that emails at 50% and on

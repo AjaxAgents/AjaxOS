@@ -181,3 +181,16 @@ def test_old_demo_databases_get_the_new_demo_domain():
         emails = set(db.exec(select(User.email)).all())
         assert emails == {"alex.morgan@ajax.example", "real.person@ajaxbuilding.com"}  # only demo people move
         assert move_demo_emails(db) == 0
+
+
+def test_demo_link_only_on_a_live_site_and_only_https(app, monkeypatch):
+    from ajaxos import config
+    from ajaxos.api import auth
+
+    assert config._https(" https://ajaxos-demo.example.io/ ") == "https://ajaxos-demo.example.io"
+    for bad in ("http://plain.example", "javascript:alert(1)", "https://has space.example", ""):
+        assert config._https(bad) == "", bad
+    c = _anon(app)
+    assert c.get("/api/auth/demo-link").json() == {"url": ""}  # this test server IS a demo: it has its own accounts
+    monkeypatch.setattr(auth, "settings", replace(auth.settings, demo_mode=False, demo_url="https://ajaxos-demo.example.io"))
+    assert c.get("/api/auth/demo-link").json() == {"url": "https://ajaxos-demo.example.io"}
