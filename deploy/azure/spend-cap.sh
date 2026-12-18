@@ -26,6 +26,7 @@ ARM="https://management.azure.com"
 
 SUB_ID=$(az account show --query id --output tsv)
 EMAIL="${EMAIL:-$(az account show --query user.name --output tsv)}"
+EMAIL="${EMAIL##*#}"  # personal Microsoft accounts sign in as "live.com#you@example.com": keep just the address
 LOCATION=$(az group show --name "$RG" --query location --output tsv)
 RG_ID="/subscriptions/$SUB_ID/resourceGroups/$RG"
 APP_ID="$RG_ID/providers/Microsoft.App/containerApps/$APP"
