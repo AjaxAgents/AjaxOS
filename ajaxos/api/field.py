@@ -251,6 +251,21 @@ class AHJBody(BaseModel):
     notes: Optional[str] = None
 
 
+@router.post("/ahj")
+def add_ahj(body: AHJBody, user: User = Depends(require("inspections", "write")), db: Session = Depends(get_session)) -> dict:
+    """Add a building department and its inspection portal. Links must be https:// (same rule as editing)."""
+    if not (body.name or "").strip():
+        raise HTTPException(422, "Give the building department's name.")
+    if body.portal_url and not body.portal_url.startswith("https://"):
+        raise HTTPException(422, "Portal links must start with https://")
+    a = AHJ(**{k: (v or "").strip() for k, v in body.model_dump().items()})
+    db.add(a)
+    audit(db, user, "ahj.create", a.name)
+    db.commit()
+    db.refresh(a)
+    return a.model_dump()
+
+
 @router.patch("/ahj/{aid}")
 def update_ahj(aid: int, body: AHJBody, user: User = Depends(require("inspections", "write")), db: Session = Depends(get_session)) -> dict:
     """Edit a building department's details. Portal links must be https:// so nobody can slip in a bad link."""

@@ -36,7 +36,7 @@ How it fits together: docs/ARCHITECTURE.md. Look and feel: docs/DESIGN.md. What'
 - **CheatSheet:** every feature has a chapter in `docs/cheatsheet/` written for non-programmers, linking words to code by
   name (`[guard](@ajaxos/security.py:require)`, never line numbers). New tool -> list its id in a chapter's
   `<!-- tools: ... -->` line. Then run `python scripts/cheatsheet.py`.
-- **Rules are code with IDs.** Business rules live in `services/` with an ID (E1, R05, SCH-2, SRH-3, SC-1, BQ-4...) and a test. The BGI
+- **Rules are code with IDs.** Business rules live in `services/` with an ID (E1, R05, SCH-2, SRH-3, SC-1, BQ-4, ACC-2...) and a test. The BGI
   rules mirror BGI's `docs/RULES.md`; the delivery rules mirror Granted's `docs/business-rules.md`. Never estimate a
   number that should come from a source record or a published formula.
 - **Every API route is behind a guard:** `Depends(require("<tool_id>", "read"|"write"))`, and project data is
@@ -57,6 +57,10 @@ How it fits together: docs/ARCHITECTURE.md. Look and feel: docs/DESIGN.md. What'
   you wrote (icons). No inline `onclick=` (the CSP blocks it). No third-party scripts or fonts from a CDN.
 - **Listeners:** a view attaches listeners to its own `.page` element (re-created each render), never to `#main`.
   Return a cleanup function from `render()` if you add window-level listeners.
+- **Live mode** (`AJAXOS_DEMO_MODE=0`): never add made-up data. A tool opens only when the system it needs is connected
+  (`registry.tool_status`, used by both the menus and `require()`); otherwise it shows the hazard tape with what it's
+  waiting for. New tools fed by an outside system get that for free via `source` (or `needs=`). Accounts start with no
+  password and are set up with one-time codes (`services/accounts.py`, ACC-1..6); never add a shared or default password.
 - **Under construction:** any button can open the hazard-tape popup with `data-uc="Feature name"` (optional
   `data-uc-note`, `data-uc-source`). Unbuilt tools are `status="construction"` in the registry.
 - **Design:** use tokens from `css/tokens.css`; colours carry meaning (red = critical/overdue, amber = at risk,

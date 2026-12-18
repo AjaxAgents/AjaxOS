@@ -35,6 +35,15 @@ resource group. The database is a file on a network share, which can't do the fa
 use the plain one through the [sqlite_journal setting](@ajaxos/config.py:_journal_mode). The step-by-step guide is in
 [DEPLOY.md](@docs/DEPLOY.md).
 
+Two more one-time scripts, run in Azure Cloud Shell:
+
+- [go-live.sh](@deploy/azure/go-live.sh) switches the site to [live mode](#live-mode-no-demo-data): demo mode off, a
+  fresh database file, the given emails as administrators, and a one-time setup code stored only as an Azure secret.
+- [spend-cap.sh](@deploy/azure/spend-cap.sh) keeps the monthly bill under a limit. Azure budgets only send emails, so
+  it adds an off switch: at 80% of the budget a small Logic App stops the app (a stopped app costs nothing), and
+  another starts it again on the 1st of the month. While the app is stopped, provision.sh skips deploying rather than
+  waking it up.
+
 ### Helper scripts
 
 - [build_preview.py](@scripts/build_preview.py:build) builds the [browser preview](#the-browser-preview).

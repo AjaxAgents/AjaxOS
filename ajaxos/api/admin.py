@@ -1,7 +1,8 @@
 """Admin routes: integrations (connector status, test, sync), users & roles, company directory.
 
 ELI5: the control room. Admins see whether each outside system is connected,
-can press "Test" or "Sync now", and can change someone's role.
+can press "Test" or "Sync now", add people, give someone a new one-time setup
+code (to choose or reset their password), and change someone's role.
 """
 from __future__ import annotations
 
@@ -15,8 +16,9 @@ from ..config import settings
 from ..connectors import CONNECTORS
 from ..db import get_session
 from ..models import AuditEvent, Company, Contact, Project, SyncRun, User
-from ..registry import ROLES, gate_open
+from ..registry import ROLES, email_domain, gate_open
 from ..security import current_user, load_project, require
+from ..services.accounts import issue_setup_code, setup_pending
 from .auth import user_out
 from .common import audit
 
@@ -66,8 +68,56 @@ def users(user: User = Depends(require("users", "admin")), db: Session = Depends
 
 
 def _admin_view(u: User) -> dict:
-    """A user as the Users page shows them, including whether they can see CMiC data right now."""
-    return user_out(u) | {"is_active": u.is_active, "cmic_access": u.cmic_access or "auto", "cmic_ok": gate_open(u, "cmic")}
+    """A user as the Users page shows them: whether they can see CMiC data right now, and whether they have chosen a
+    password yet or still hold an unused setup code."""
+    return user_out(u) | {"is_active": u.is_active, "cmic_access": u.cmic_access or "auto", "cmic_ok": gate_open(u, "cmic"),
+                          "password_set": bool(u.password_hash), "setup_pending": setup_pending(u),
+                          "setup_expires_at": u.setup_expires_at if setup_pending(u) else None}
+
+
+class NewPerson(BaseModel):
+    """Who an admin is adding: their name, work email, job title and role."""
+    name: str
+    email: str
+    title: str = ""
+    role: str = "viewer"
+
+
+@router.post("/users")
+def add_user(body: NewPerson, user: User = Depends(require("users", "admin")), db: Session = Depends(get_session)) -> dict:
+    """Add a person. They get no password: the answer carries a one-time setup code (shown to the admin once, never
+    stored) that the person uses on the sign-in page to choose their own. Audited."""
+    email, name = body.email.strip().lower(), " ".join(body.name.split())
+    if not email_domain(email) or "." not in email_domain(email) or " " in email or len(email) > 254:
+        raise HTTPException(422, "That doesn't look like an email address.")
+    if not name or len(name) > 120:
+        raise HTTPException(422, "Give the person's name.")
+    if body.role not in ROLES:
+        raise HTTPException(422, "Unknown role.")
+    if db.exec(select(User).where(User.email == email)).first():
+        raise HTTPException(409, "Someone with that email is already here.")
+    person = User(email=email, name=name, title=body.title.strip()[:120], role=body.role, password_hash="")
+    db.add(person)
+    db.flush()
+    code = issue_setup_code(db, person)
+    audit(db, user, "user.add", email, None, {"role": body.role})
+    db.commit()
+    return {"user": _admin_view(person), "setup_code": code}
+
+
+@router.post("/users/{uid}/setup-code")
+def new_setup_code(uid: int, user: User = Depends(require("users", "admin")), db: Session = Depends(get_session)) -> dict:
+    """Give someone a fresh one-time setup code, e.g. when they forgot their password. Their old password stops
+    working and they're signed out everywhere (rule ACC-5). Not for yourself, so an admin can't lock themselves out."""
+    target = db.get(User, uid)
+    if target is None:
+        raise HTTPException(404, "User not found.")
+    if target.id == user.id:
+        raise HTTPException(422, "You can't reset your own sign-in. Ask another admin.")
+    code = issue_setup_code(db, target)
+    audit(db, user, "user.setup_code", target.email)
+    db.commit()
+    return {"user": _admin_view(target), "setup_code": code}
 
 
 class UserChange(BaseModel):

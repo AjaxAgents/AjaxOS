@@ -14,7 +14,7 @@ import { api } from './core/api.js';
 import { mount } from './core/dom.js';
 import { go, parseRoute } from './core/router.js';
 import { loadSession, project, state, tool } from './core/store.js';
-import { errorBox, loading, noAccess } from './shell/page.js';
+import { errorBox, loading, noAccess, noProjects } from './shell/page.js';
 import { buildShell, openTool, updateShell } from './shell/shell.js';
 import { closeDrawer, closePopover, underConstruction } from './ui/overlay.js';
 
@@ -107,10 +107,11 @@ async function route() {
   const toolId = r.tool;
   const t = tool(toolId);
   const p = r.name === 'project' ? project(r.pid) : null;
+  if ((r.name === 'project' || t?.scope === 'project') && !state.projects.length) { mount(main, noProjects()); return; }
   if (r.name === 'project' && !p) { mount(main, errorBox(new Error("That project doesn't exist or you're not on its team."))); return; }
   if (!t) { go('#/portfolio'); return; }
   if (t.permission === 'none') { mount(main, noAccess(t, state.user.role_label, p ? `#/p/${p.id}/home` : '#/portfolio')); return; }
-  if (t.scope === 'project' && !p) { go(`#/p/${state.projects[0]?.id}/${t.id}`); return; }
+  if (t.scope === 'project' && !p) { go(`#/p/${state.projects[0].id}/${t.id}`); return; }
 
   cleanup?.();
   cleanup = null;

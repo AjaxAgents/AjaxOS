@@ -16,3 +16,26 @@ realistic data, so every page has something to show and every rule has something
 
 Everything uses a fixed random seed, so the demo is the same every time. The sign-in page lists one demo account per role
 ([demo_accounts](@ajaxos/api/auth.py:demo_accounts)) when demo mode is on. Delete `data/ajaxos.db` to start fresh.
+
+The demo people's emails end in `ajax.example` ([DEMO_EMAIL_DOMAIN](@ajaxos/config.py:DEMO_EMAIL_DOMAIN)): `.example` is
+reserved for examples, so a demo account can never share an address with a real employee. Older demo databases used the
+company's real domain; [move_demo_emails](@ajaxos/services/seed.py:move_demo_emails) renames them on start-up.
+
+### Live mode: no demo data
+
+With `AJAXOS_DEMO_MODE=0` AjaxOS is in **live mode**, the way the real site runs. Nothing made-up is ever added:
+[lifespan](@ajaxos/main.py:lifespan) skips the demo and instead runs
+[ensure_admins](@ajaxos/services/accounts.py:ensure_admins) (see [first sign-in](#first-sign-in-setup-codes)).
+
+Tools whose outside system isn't connected yet don't show an empty page; they show the same hazard tape as an unbuilt
+tool, saying what they're waiting for ("starts working when Procore is connected"). Each tool's
+[needs](@ajaxos/registry.py:needs_of) come from its data source (Portfolio needs Procore or CMiC, because that's where
+projects come from); [waiting_for](@ajaxos/registry.py:waiting_for) checks which of them is connected, and
+[tool_status](@ajaxos/registry.py:tool_status) turns that into "live" or "construction". The menus and the server's
+guard both ask tool_status, so a waiting tool can't be opened by typing its address either. Tools that run on AjaxOS's
+own records (Users, Integrations, AHJ Portals, the CheatSheet, Deliveries, Inspections) work from day one. With no
+projects yet, project tools say so instead of opening ([noProjects](@ajaxos/static/js/shell/page.js:noProjects)).
+
+One more lock, **ACC-6**: demo data only ever goes into a demo database, meaning an empty one or one holding nobody but
+demo people ([is_demo_database](@ajaxos/services/accounts.py:is_demo_database)). So switching demo mode on by mistake
+over a live database adds nothing made-up next to real records.

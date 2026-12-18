@@ -9,6 +9,7 @@ Run it with `python -m ajaxos` (see __main__.py) and open http://127.0.0.1:8800.
 """
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -23,6 +24,7 @@ from .config import PACKAGE_DIR, settings
 from .db import engine, init_db
 
 STATIC_DIR = PACKAGE_DIR / "static"
+log = logging.getLogger("ajaxos")
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 # Content-Security-Policy: the browser may only run scripts and load files that come from
@@ -90,16 +92,25 @@ class SecurityMiddleware:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Runs once when the server starts: build tables, add demo data if the database is empty."""
+    """Runs once when the server starts: build tables, then either add demo data (demo mode, and only into a demo
+    database - rule ACC-6) or make sure the named administrators exist (live mode)."""
     init_db()
-    if settings.demo_mode:
-        from .services.demo_cmic import ensure_demo_cmic
-        from .services.seed import ensure_demo_guest, seed_demo
+    from .services.accounts import ensure_admins, is_demo_database
 
-        with Session(engine) as db:
-            seed_demo(db)
-            ensure_demo_cmic(db)  # also fills databases made before the CMiC export store existed
-            ensure_demo_guest(db)  # the outside-company account that can't see CMiC data
+    with Session(engine) as db:
+        if settings.demo_mode:
+            from .services.demo_cmic import ensure_demo_cmic
+            from .services.seed import demo_emails, ensure_demo_guest, move_demo_emails, seed_demo
+
+            if is_demo_database(db, demo_emails()):
+                move_demo_emails(db)  # demo people from before the switch to the .example domain
+                seed_demo(db)
+                ensure_demo_cmic(db)  # also fills databases made before the CMiC export store existed
+                ensure_demo_guest(db)  # the outside-company account that can't see CMiC data
+            else:
+                log.warning("Demo mode is on but this database holds real accounts, so no demo data was added.")
+        else:
+            ensure_admins(db)
     yield
 
 

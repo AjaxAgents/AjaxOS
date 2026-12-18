@@ -15,8 +15,44 @@ match, [start_session](@ajaxos/security.py:start_session) creates a [LoginSessio
 and your browser gets a cookie holding its random token. The cookie can't be read by scripts on the page.
 
 Wrong email and wrong password get the same message, so nobody can use the form to find out who has an account.
-On every request, [current_user](@ajaxos/security.py:current_user) looks the cookie up and answers "please sign
-in" if it's missing or expired. Signing out ([logout](@ajaxos/api/auth.py:logout)) deletes the session.
+They even take the same time: for an unknown email, [waste_a_check](@ajaxos/security.py:waste_a_check) does a full
+password check against a throw-away scramble. On every request, [current_user](@ajaxos/security.py:current_user)
+looks the cookie up and answers "please sign in" if it's missing or expired. Signing out
+([logout](@ajaxos/api/auth.py:logout)) deletes the session.
+
+### First sign-in: setup codes
+
+A live site has no shared password, so new people start with **no password at all**
+([verify_password](@ajaxos/security.py:verify_password) never matches an empty one). To choose one they need a
+one-time **setup code**, and the rules for it live in [accounts.py](@ajaxos/services/accounts.py), each with an ID:
+
+- **ACC-1:** an admin adds a person on Users & Permissions ([add_user](@ajaxos/api/admin.py:add_user)) and is shown a
+  code like `K7QM-2XRA-9DPW` once ([new_setup_code](@ajaxos/services/accounts.py:new_setup_code)). It works once, for
+  7 days. AjaxOS keeps only a scramble of it ([code_hash](@ajaxos/services/accounts.py:code_hash)), never the code.
+- **ACC-2:** the very first admin of a site has nobody to give them a code. Their email is in the `AJAXOS_ADMIN_EMAILS`
+  setting, which makes [ensure_admins](@ajaxos/services/accounts.py:ensure_admins) create their account at start-up,
+  and they use the server's own code (`AJAXOS_SETUP_CODE`, a server secret,
+  [server_code_ok](@ajaxos/services/accounts.py:server_code_ok)). It only works for a listed admin, and only once per
+  code: after they've used it, that same code never works for them again. If the only admin is ever locked out, the
+  operator puts a new code on the server and they use that.
+- **ACC-3:** a password is at least 12 characters and isn't the email address
+  ([password_problem](@ajaxos/services/accounts.py:password_problem)).
+- **ACC-5:** an admin can give someone a **new code** ([new_setup_code route](@ajaxos/api/admin.py:new_setup_code)),
+  e.g. when they forgot their password. That is a reset: [issue_setup_code](@ajaxos/services/accounts.py:issue_setup_code)
+  removes the old password and [signs them out everywhere](@ajaxos/security.py:end_user_sessions). Admins can't
+  reset themselves, so nobody locks themselves out.
+
+On the sign-in page, "First time here? Use a setup code" switches the form to email + code + new password and sends
+it to [setup](@ajaxos/api/auth.py:setup), which checks the code with
+[setup_code_ok](@ajaxos/services/accounts.py:setup_code_ok), saves the password with
+[finish_setup](@ajaxos/services/accounts.py:finish_setup) and signs the person straight in. The admin never learns
+the password.
+
+### Too many wrong tries
+
+**ACC-4:** after 8 wrong passwords or setup codes for one email within 15 minutes, that email has to wait. The
+counting is done by a [Throttle](@ajaxos/security.py:Throttle), like a phone that locks after too many wrong PINs.
+It lives in the server's memory, which is fine because AjaxOS runs as one process.
 
 ### Roles and the tool registry
 
@@ -31,7 +67,8 @@ the server won't open, or the other way round.
 
 Every route is protected by a guard made by [require](@ajaxos/security.py:require), like
 `Depends(require("rfis", "write"))`. The [guard](@ajaxos/security.py:require.guard) answers 403 ("not allowed")
-before the route even starts if your role isn't high enough.
+before the route even starts if your role isn't high enough, or if the tool isn't turned on yet
+([tool_status](@ajaxos/registry.py:tool_status), see [live mode](#live-mode-no-demo-data)).
 
 ### Project teams
 
@@ -77,7 +114,8 @@ read them on the Users & Permissions page.
 
 - **Everyone who can sign in**, from [users](@ajaxos/api/admin.py:users). Admins can change a person's role or
   CMiC access (by email domain, always, or never) with [change_user](@ajaxos/api/admin.py:change_user). Each change
-  is audited.
+  is audited. **Add person** and **New code** hand out [setup codes](#first-sign-in-setup-codes); the Sign-in column
+  shows who is active, who holds an unused code, and who has no password yet.
 - **The role-by-tool grid**, from [permission_matrix](@ajaxos/registry.py:permission_matrix). Tools behind the CMiC
   lock carry a "company email" tag.
 - **The audit trail**, from [audit_log](@ajaxos/api/admin.py:audit_log).

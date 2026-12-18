@@ -27,6 +27,8 @@ This file is generated. To change it, edit the chapters in [docs/cheatsheet](doc
   - [The database connection](#the-database-connection)
 - [Who can see what](#who-can-see-what): sign-in, roles, project teams, the CMiC company-email lock, hidden money and the audit trail
   - [Signing in](#signing-in)
+  - [First sign-in: setup codes](#first-sign-in-setup-codes)
+  - [Too many wrong tries](#too-many-wrong-tries)
   - [Roles and the tool registry](#roles-and-the-tool-registry)
   - [Project teams](#project-teams)
   - [The CMiC company-email lock](#the-cmic-company-email-lock)
@@ -96,6 +98,7 @@ This file is generated. To change it, edit the chapters in [docs/cheatsheet](doc
   - [Only five doors](#only-five-doors)
   - [For admins](#for-admins)
 - [Demo data](#demo-data): the made-up projects, people and CMiC months that fill an empty AjaxOS
+  - [Live mode: no demo data](#live-mode-no-demo-data)
 - [The browser preview](#the-browser-preview): the whole of AjaxOS running inside one browser tab, with nothing installed
   - [Building it](#building-it-1)
   - [Starting it](#starting-it)
@@ -145,7 +148,7 @@ sentence mentions a piece of code, the words are a link: click them and you see 
 - **The website** (or "the frontend") is what runs in your browser: the pages, buttons and tables. It lives in
   [ajaxos/static](ajaxos/static/index.html).
 - **The server** (or "the backend") is the program that holds the data and answers the website's questions. It
-  starts in [main.py](ajaxos/main.py#L106-L128).
+  starts in [main.py](ajaxos/main.py#L117-L139).
 - **The API** is the list of questions the website may ask the server, like "give me project 12's RFIs". Each
   question is a **route**, for example [the RFI list](ajaxos/api/pm.py#L154-L159).
 - **The database** is where everything is stored, in tables like a spreadsheet. Every table is described in
@@ -177,16 +180,16 @@ Say a project manager opens the RFIs page of project 12. Here's what happens, st
 
 1. The address bar changes to `#/p/12/rfis`. The [router](ajaxos/static/js/core/router.js#L17-L25) reads
    that address and works out "project 12, tool rfis".
-2. [The website's start-up file](ajaxos/static/js/app.js#L97-L131) checks the tool exists and that this person
+2. [The website's start-up file](ajaxos/static/js/app.js#L97-L132) checks the tool exists and that this person
    may open it, then loads [the RFIs page](ajaxos/static/js/views/rfis.js#L24-L143).
 3. The page asks the server for the list with [api.get](ajaxos/static/js/core/api.js#L19-L44). Every request
    carries the person's sign-in cookie and a safety header.
-4. On the server, the request first passes [the security middleware](ajaxos/main.py#L42-L88), which
+4. On the server, the request first passes [the security middleware](ajaxos/main.py#L44-L90), which
    refuses changes that lack the safety header and stamps safety rules on every reply.
 5. It reaches [the RFI route](ajaxos/api/pm.py#L154-L159). Before the route runs, its
-   [guard](ajaxos/security.py#L90-L106) checks the person's role may read RFIs, and
-   [load_project](ajaxos/security.py#L124-L132) checks they're on project 12's team.
-6. The route reads the RFIs from the database (the [RFI table](ajaxos/models.py#L243-L267)), adds what AjaxOS works
+   [guard](ajaxos/security.py#L153-L174) checks the person's role may read RFIs, and
+   [load_project](ajaxos/security.py#L192-L200) checks they're on project 12's team.
+6. The route reads the RFIs from the database (the [RFI table](ajaxos/models.py#L252-L276)), adds what AjaxOS works
    out itself (days open, overdue, which schedule activity it affects) in
    [rfi_out](ajaxos/api/pm.py#L144-L151), and sends the list back.
 7. The page draws the table with [DataTable](ajaxos/static/js/ui/table.js#L31-L240), using
@@ -198,7 +201,7 @@ Every page in AjaxOS follows this same path. Learn it once and you can follow an
 
 | Folder | What's in it |
 | --- | --- |
-| `ajaxos/` | The server: [settings](ajaxos/config.py#L62-L137), [the data model](ajaxos/models.py), [who may use what](ajaxos/registry.py), [sign-in and permissions](ajaxos/security.py) |
+| `ajaxos/` | The server: [settings](ajaxos/config.py#L77-L161), [the data model](ajaxos/models.py), [who may use what](ajaxos/registry.py), [sign-in and permissions](ajaxos/security.py) |
 | `ajaxos/api/` | One file of routes per area, like [field.py](ajaxos/api/field.py) for daily logs, deliveries and inspections |
 | `ajaxos/services/` | The business rules, kept apart from the routes so they can be tested on their own, like [the delivery rules](ajaxos/services/deliveries.py#L57-L137) |
 | `ajaxos/connectors/` | Talking to Procore, P6, Outbuild and CMiC |
@@ -228,9 +231,9 @@ The rules every contributor follows are in [CLAUDE.md](CLAUDE.md). The important
 ### Starting up
 
 `python -m ajaxos` runs [main](ajaxos/__main__.py#L17-L31), which reads the address and port, opens a browser tab
-and starts the web server. The server itself is built by [create_app](ajaxos/main.py#L106-L128): it adds the
+and starts the web server. The server itself is built by [create_app](ajaxos/main.py#L117-L139): it adds the
 safety guard, plugs in every area's routes (one `router` per file in `ajaxos/api/`), and serves the website
-files. When it first starts, [lifespan](ajaxos/main.py#L91-L103) creates any missing database tables and, on an
+files. When it first starts, [lifespan](ajaxos/main.py#L93-L114) creates any missing database tables and, on an
 empty database, fills in [the demo data](#demo-data).
 
 On Windows, people who can install Python double-click [start.bat](start.bat); on Mac/Linux it's
@@ -239,7 +242,7 @@ can't install anything use [the browser preview](#the-browser-preview).
 
 ### Settings
 
-Every knob lives in one place: [Settings](ajaxos/config.py#L62-L137). Each setting is read from an
+Every knob lives in one place: [Settings](ajaxos/config.py#L77-L161). Each setting is read from an
 **environment variable** (a value the computer hands the program when it starts), with a safe default. A local
 `.env` file can hold them during development: [_load_dotenv](ajaxos/config.py#L22-L36) reads it, and
 [.env.example](.env.example) lists every one with a comment. Nothing secret is ever written into the code, and
@@ -247,20 +250,23 @@ Every knob lives in one place: [Settings](ajaxos/config.py#L62-L137). Each setti
 
 Some settings worth knowing:
 
-- `AJAXOS_DEMO_MODE`: fill an empty database with made-up projects (on by default).
+- `AJAXOS_DEMO_MODE`: fill an empty database with made-up projects (on by default). Off is
+  [live mode](#live-mode-no-demo-data).
+- `AJAXOS_ADMIN_EMAILS` and `AJAXOS_SETUP_CODE`: the first administrators of a live site, and the one-time code they
+  use to choose a password ([first sign-in](#first-sign-in-setup-codes)).
 - `AJAXOS_CMIC_EMAIL_DOMAINS`: which email addresses count as "company email" for CMiC data
-  (default `ajaxbuildingcompany.com`).
+  (default `ajaxbuildingcompany.com,ajaxbuilding.com`).
 - The connector credentials (Procore, P6, BigQuery). Without them each connector reports "demo" or "off".
 
 ### Two safety rules on every request
 
-[SecurityMiddleware](ajaxos/main.py#L42-L88) wraps the whole server. Every request passes through it:
+[SecurityMiddleware](ajaxos/main.py#L44-L90) wraps the whole server. Every request passes through it:
 
 1. **The safety header.** Any request that would change something (save, delete) must carry the header
    `X-AjaxOS: 1`. Another website can't add that header to a request it tricks your browser into sending, so this
    stops "cross-site request forgery". The website's [request function](ajaxos/static/js/core/api.js#L19-L44)
    always adds it.
-2. **Safety headers on every reply.** The most important is the [content security policy](ajaxos/main.py#L30-L33):
+2. **Safety headers on every reply.** The most important is the [content security policy](ajaxos/main.py#L32-L35):
    the browser may only run scripts and load files that come from AjaxOS itself. Even if someone typed HTML into
    an RFI, it couldn't load anything from outside. Replies also say how long they may be kept: API answers are
    never stored, and website files are re-checked on every visit, so everyone sees changes straight away.
@@ -286,37 +292,74 @@ this project's team, and (for CMiC data) are you signed in with a company email.
 
 ### Signing in
 
-The sign-in page is [login.js](ajaxos/static/js/views/login.js#L14-L65). It sends your email and password to
-[login](ajaxos/api/auth.py#L36-L47). Passwords are never stored as typed: [hash_password](ajaxos/security.py#L36-L40)
+The sign-in page is [login.js](ajaxos/static/js/views/login.js#L20-L102). It sends your email and password to
+[login](ajaxos/api/auth.py#L53-L67). Passwords are never stored as typed: [hash_password](ajaxos/security.py#L40-L44)
 scrambles each one with a random "salt" using scrypt, a method designed to be slow to crack, and
-[verify_password](ajaxos/security.py#L43-L50) scrambles what you type the same way and compares. If they
-match, [start_session](ajaxos/security.py#L56-L65) creates a [LoginSession](ajaxos/models.py#L58-L64)
+[verify_password](ajaxos/security.py#L47-L57) scrambles what you type the same way and compares. If they
+match, [start_session](ajaxos/security.py#L113-L122) creates a [LoginSession](ajaxos/models.py#L67-L73)
 and your browser gets a cookie holding its random token. The cookie can't be read by scripts on the page.
 
 Wrong email and wrong password get the same message, so nobody can use the form to find out who has an account.
-On every request, [current_user](ajaxos/security.py#L78-L87) looks the cookie up and answers "please sign
-in" if it's missing or expired. Signing out ([logout](ajaxos/api/auth.py#L50-L55)) deletes the session.
+They even take the same time: for an unknown email, [waste_a_check](ajaxos/security.py#L63-L69) does a full
+password check against a throw-away scramble. On every request, [current_user](ajaxos/security.py#L141-L150)
+looks the cookie up and answers "please sign in" if it's missing or expired. Signing out
+([logout](ajaxos/api/auth.py#L98-L103)) deletes the session.
+
+### First sign-in: setup codes
+
+A live site has no shared password, so new people start with **no password at all**
+([verify_password](ajaxos/security.py#L47-L57) never matches an empty one). To choose one they need a
+one-time **setup code**, and the rules for it live in [accounts.py](ajaxos/services/accounts.py), each with an ID:
+
+- **ACC-1:** an admin adds a person on Users & Permissions ([add_user](ajaxos/api/admin.py#L86-L105)) and is shown a
+  code like `K7QM-2XRA-9DPW` once ([new_setup_code](ajaxos/services/accounts.py#L54-L57)). It works once, for
+  7 days. AjaxOS keeps only a scramble of it ([code_hash](ajaxos/services/accounts.py#L49-L51)), never the code.
+- **ACC-2:** the very first admin of a site has nobody to give them a code. Their email is in the `AJAXOS_ADMIN_EMAILS`
+  setting, which makes [ensure_admins](ajaxos/services/accounts.py#L130-L146) create their account at start-up,
+  and they use the server's own code (`AJAXOS_SETUP_CODE`, a server secret,
+  [server_code_ok](ajaxos/services/accounts.py#L96-L100)). It only works for a listed admin, and only once per
+  code: after they've used it, that same code never works for them again. If the only admin is ever locked out, the
+  operator puts a new code on the server and they use that.
+- **ACC-3:** a password is at least 12 characters and isn't the email address
+  ([password_problem](ajaxos/services/accounts.py#L103-L111)).
+- **ACC-5:** an admin can give someone a **new code** ([new_setup_code route](ajaxos/api/admin.py#L108-L120)),
+  e.g. when they forgot their password. That is a reset: [issue_setup_code](ajaxos/services/accounts.py#L71-L84)
+  removes the old password and [signs them out everywhere](ajaxos/security.py#L135-L138). Admins can't
+  reset themselves, so nobody locks themselves out.
+
+On the sign-in page, "First time here? Use a setup code" switches the form to email + code + new password and sends
+it to [setup](ajaxos/api/auth.py#L77-L95), which checks the code with
+[setup_code_ok](ajaxos/services/accounts.py#L87-L93), saves the password with
+[finish_setup](ajaxos/services/accounts.py#L114-L121) and signs the person straight in. The admin never learns
+the password.
+
+### Too many wrong tries
+
+**ACC-4:** after 8 wrong passwords or setup codes for one email within 15 minutes, that email has to wait. The
+counting is done by a [Throttle](ajaxos/security.py#L72-L107), like a phone that locks after too many wrong PINs.
+It lives in the server's memory, which is fine because AjaxOS runs as one process.
 
 ### Roles and the tool registry
 
 Every person has one **role**: administrator, executive, project manager, superintendent, scheduler or viewer.
-The [ROLES](ajaxos/registry.py#L21-L28) list describes them.
+The [ROLES](ajaxos/registry.py#L26-L33) list describes them.
 
-Every tool is listed once in [the registry](ajaxos/registry.py#L56-L142) with the level each role gets: none, read,
-write or admin. [permission](ajaxos/registry.py#L150-L161) looks it up. The clever part is that **the menus and
-the server read the same list**: the website draws its Tools menu from [tools_for](ajaxos/registry.py#L209-L223),
-and the server's guard checks [user_allows](ajaxos/registry.py#L204-L206). So a menu can never show a door
+Every tool is listed once in [the registry](ajaxos/registry.py#L64-L150) with the level each role gets: none, read,
+write or admin. [permission](ajaxos/registry.py#L188-L199) looks it up. The clever part is that **the menus and
+the server read the same list**: the website draws its Tools menu from [tools_for](ajaxos/registry.py#L247-L265),
+and the server's guard checks [user_allows](ajaxos/registry.py#L242-L244). So a menu can never show a door
 the server won't open, or the other way round.
 
-Every route is protected by a guard made by [require](ajaxos/security.py#L90-L106), like
-`Depends(require("rfis", "write"))`. The [guard](ajaxos/security.py#L97-L104) answers 403 ("not allowed")
-before the route even starts if your role isn't high enough.
+Every route is protected by a guard made by [require](ajaxos/security.py#L153-L174), like
+`Depends(require("rfis", "write"))`. The [guard](ajaxos/security.py#L160-L172) answers 403 ("not allowed")
+before the route even starts if your role isn't high enough, or if the tool isn't turned on yet
+([tool_status](ajaxos/registry.py#L176-L181), see [live mode](#live-mode-no-demo-data)).
 
 ### Project teams
 
-Admins and executives see every project ([sees_all_projects](ajaxos/security.py#L112-L114)). Everyone
-else sees only projects whose team they're on, listed in [ProjectMember](ajaxos/models.py#L164-L168).
-Project routes never read a project directly: they call [load_project](ajaxos/security.py#L124-L132), which
+Admins and executives see every project ([sees_all_projects](ajaxos/security.py#L180-L182)). Everyone
+else sees only projects whose team they're on, listed in [ProjectMember](ajaxos/models.py#L173-L177).
+Project routes never read a project directly: they call [load_project](ajaxos/security.py#L192-L200), which
 answers "not found" if you're not on the team. It says "not found" rather than "forbidden" so outsiders can't
 even learn the project exists.
 
@@ -324,17 +367,17 @@ even learn the project exists.
 
 CMiC data comes from the company's data mart, and the connection to it sees every job. So the CMiC tools
 (Underbilling, CMiC Data, My CMiC Jobs) carry an extra lock in the registry: `gate="cmic"`. The lock is checked by
-[gate_open](ajaxos/registry.py#L178-L192):
+[gate_open](ajaxos/registry.py#L216-L230):
 
 - If an admin set your CMiC access to **Always** or **Never**, that wins.
 - Otherwise you pass only if your sign-in email ends in an approved company domain, compared exactly by
-  [email_domain](ajaxos/registry.py#L169-L175). `pat@ajaxbuildingcompany.com` passes;
+  [email_domain](ajaxos/registry.py#L207-L213). `pat@ajaxbuildingcompany.com` passes;
   `pat@ajaxbuildingcompany.com.evil.example` and `ajaxbuildingcompany.com` (no @) don't.
 
-The lock sits on top of the role: [user_permission](ajaxos/registry.py#L195-L201) gives "none" when the
+The lock sits on top of the role: [user_permission](ajaxos/registry.py#L233-L239) gives "none" when the
 lock is shut, whatever the role says. When the role would allow it but the email doesn't, the guard says so
 plainly ("CMiC data is only for people signed in with an Ajax company email"). The approved domains come from
-the `AJAXOS_CMIC_EMAIL_DOMAINS` [setting](ajaxos/config.py#L62-L137).
+the `AJAXOS_CMIC_EMAIL_DOMAINS` [setting](ajaxos/config.py#L77-L161).
 
 ### Money is hidden from roles without Budget
 
@@ -347,19 +390,20 @@ to those two places.
 
 Every change is written down by [audit](ajaxos/api/common.py#L28-L30): who, what, which project, and what changed.
 Edits copy only allowed fields with [apply_changes](ajaxos/api/common.py#L33-L40), which also returns
-exactly what changed so the note is precise. The notes are [AuditEvent](ajaxos/models.py#L80-L89) rows; admins
+exactly what changed so the note is precise. The notes are [AuditEvent](ajaxos/models.py#L89-L98) rows; admins
 read them on the Users & Permissions page.
 
 ### Users & Permissions (admin page)
 
-[renderUsers](ajaxos/static/js/views/admin.js#L167-L225) shows three things:
+[renderUsers](ajaxos/static/js/views/admin.js#L171-L279) shows three things:
 
-- **Everyone who can sign in**, from [users](ajaxos/api/admin.py#L60-L65). Admins can change a person's role or
-  CMiC access (by email domain, always, or never) with [change_user](ajaxos/api/admin.py#L79-L99). Each change
-  is audited.
-- **The role-by-tool grid**, from [permission_matrix](ajaxos/registry.py#L226-L232). Tools behind the CMiC
+- **Everyone who can sign in**, from [users](ajaxos/api/admin.py#L62-L67). Admins can change a person's role or
+  CMiC access (by email domain, always, or never) with [change_user](ajaxos/api/admin.py#L129-L149). Each change
+  is audited. **Add person** and **New code** hand out [setup codes](#first-sign-in-setup-codes); the Sign-in column
+  shows who is active, who holds an unused code, and who has no password yet.
+- **The role-by-tool grid**, from [permission_matrix](ajaxos/registry.py#L268-L274). Tools behind the CMiC
   lock carry a "company email" tag.
-- **The audit trail**, from [audit_log](ajaxos/api/admin.py#L102-L108).
+- **The audit trail**, from [audit_log](ajaxos/api/admin.py#L152-L158).
 
 [Back to contents](#contents)
 
@@ -371,25 +415,25 @@ shared shape is what lets AjaxOS compare Procore with P6 with CMiC.
 
 ### The tables, by area
 
-- **People and access:** [User](ajaxos/models.py#L42-L55), [LoginSession](ajaxos/models.py#L58-L64),
-  [Preference](ajaxos/models.py#L67-L77) (your saved layouts and choices), [AuditEvent](ajaxos/models.py#L80-L89),
-  [Notification](ajaxos/models.py#L92-L103).
-- **Companies and jobs:** [Company](ajaxos/models.py#L109-L118), [Contact](ajaxos/models.py#L121-L129),
-  [Project](ajaxos/models.py#L135-L161) (which also holds the job's ID in Procore, P6 and CMiC),
-  [ProjectMember](ajaxos/models.py#L164-L168).
-- **Schedule:** [Activity](ajaxos/models.py#L174-L201) and [ActivityLink](ajaxos/models.py#L204-L212) ("B can't
+- **People and access:** [User](ajaxos/models.py#L42-L64), [LoginSession](ajaxos/models.py#L67-L73),
+  [Preference](ajaxos/models.py#L76-L86) (your saved layouts and choices), [AuditEvent](ajaxos/models.py#L89-L98),
+  [Notification](ajaxos/models.py#L101-L112).
+- **Companies and jobs:** [Company](ajaxos/models.py#L118-L127), [Contact](ajaxos/models.py#L130-L138),
+  [Project](ajaxos/models.py#L144-L170) (which also holds the job's ID in Procore, P6 and CMiC),
+  [ProjectMember](ajaxos/models.py#L173-L177).
+- **Schedule:** [Activity](ajaxos/models.py#L183-L210) and [ActivityLink](ajaxos/models.py#L213-L221) ("B can't
   start until A finishes").
-- **Project management:** [Submittal](ajaxos/models.py#L218-L240), [RFI](ajaxos/models.py#L243-L267).
-- **Field:** [DailyLog](ajaxos/models.py#L273-L285), [ManpowerEntry](ajaxos/models.py#L288-L298),
-  [Delivery](ajaxos/models.py#L301-L320), [AHJ](ajaxos/models.py#L323-L331), [Inspection](ajaxos/models.py#L334-L351).
-- **Money:** [BudgetLine](ajaxos/models.py#L357-L369), [ChangeOrder](ajaxos/models.py#L372-L384),
-  [BillingPeriod](ajaxos/models.py#L387-L401).
-- **CMiC month-ends:** [CmicExportLoad](ajaxos/models.py#L510-L527), [CmicJobRecord](ajaxos/models.py#L530-L541),
-  [IssuedSchedule](ajaxos/models.py#L544-L553), [CmicReport](ajaxos/models.py#L556-L569).
-- **Reports and reviews:** [ReportSnapshot](ajaxos/models.py#L423-L432), [HealthImport](ajaxos/models.py#L438-L451),
-  [HealthSnapshot](ajaxos/models.py#L454-L472), [ScorecardItem](ajaxos/models.py#L478-L488),
-  [ScorecardEntry](ajaxos/models.py#L491-L504).
-- **Connector runs:** [SyncRun](ajaxos/models.py#L407-L417).
+- **Project management:** [Submittal](ajaxos/models.py#L227-L249), [RFI](ajaxos/models.py#L252-L276).
+- **Field:** [DailyLog](ajaxos/models.py#L282-L294), [ManpowerEntry](ajaxos/models.py#L297-L307),
+  [Delivery](ajaxos/models.py#L310-L329), [AHJ](ajaxos/models.py#L332-L340), [Inspection](ajaxos/models.py#L343-L360).
+- **Money:** [BudgetLine](ajaxos/models.py#L366-L378), [ChangeOrder](ajaxos/models.py#L381-L393),
+  [BillingPeriod](ajaxos/models.py#L396-L410).
+- **CMiC month-ends:** [CmicExportLoad](ajaxos/models.py#L519-L536), [CmicJobRecord](ajaxos/models.py#L539-L550),
+  [IssuedSchedule](ajaxos/models.py#L553-L562), [CmicReport](ajaxos/models.py#L565-L578).
+- **Reports and reviews:** [ReportSnapshot](ajaxos/models.py#L432-L441), [HealthImport](ajaxos/models.py#L447-L460),
+  [HealthSnapshot](ajaxos/models.py#L463-L481), [ScorecardItem](ajaxos/models.py#L487-L497),
+  [ScorecardEntry](ajaxos/models.py#L500-L513).
+- **Connector runs:** [SyncRun](ajaxos/models.py#L416-L426).
 
 ### Three tidy habits
 
@@ -420,7 +464,7 @@ they are. There are no outside libraries and nothing is fetched from the interne
 ### Pages without page loads
 
 When you click a link like `#/p/12/submittals`, the browser doesn't load a new page. The
-[router](ajaxos/static/js/core/router.js#L17-L25) reads the part after `#`, and [route](ajaxos/static/js/app.js#L97-L131)
+[router](ajaxos/static/js/core/router.js#L17-L25) reads the part after `#`, and [route](ajaxos/static/js/app.js#L97-L132)
 loads that tool's script from the [VIEWS](ajaxos/static/js/app.js#L22-L47) list and asks it to draw itself. Back and
 forward buttons work for free. Links are made with [projectLink](ajaxos/static/js/core/router.js#L44) and
 [companyLink](ajaxos/static/js/core/router.js#L46). [setQuery](ajaxos/static/js/core/router.js#L34-L41)
@@ -439,7 +483,7 @@ hide buttons you can't use (the server checks again anyway).
 **Preferences** are how AjaxOS is customizable: your pinned tools, dashboard layout, table columns, theme, filters.
 A page calls [setPref](ajaxos/static/js/core/store.js#L69-L74); the change shows at once and is saved to the server
 a moment later (so dragging something doesn't send a request per pixel). On the server they're
-[Preference](ajaxos/models.py#L67-L77) rows saved by [put_pref](ajaxos/api/meta.py#L60-L69), so they follow you to
+[Preference](ajaxos/models.py#L76-L86) rows saved by [put_pref](ajaxos/api/meta.py#L60-L69), so they follow you to
 another computer.
 
 ### Talking to the server
@@ -462,15 +506,15 @@ Dates are read as local dates by [parseDate](ajaxos/static/js/core/dom.js#L100-L
 
 ### The shell: top bar and rail
 
-The frame that stays put while pages change is drawn by [buildShell](ajaxos/static/js/shell/shell.js#L67-L104):
+The frame that stays put while pages change is drawn by [buildShell](ajaxos/static/js/shell/shell.js#L84-L121):
 
-- **Top bar:** the company and [project switcher](ajaxos/static/js/shell/shell.js#L169-L198), the
-  [Tools menu](ajaxos/static/js/shell/shell.js#L211-L253) (star a tool to pin it), [search](ajaxos/static/js/shell/shell.js#L345-L406)
+- **Top bar:** the company and [project switcher](ajaxos/static/js/shell/shell.js#L187-L216), the
+  [Tools menu](ajaxos/static/js/shell/shell.js#L229-L271) (star a tool to pin it), [search](ajaxos/static/js/shell/shell.js#L363-L424)
   (press `/` or Ctrl+K; it searches with [the search route](ajaxos/api/meta.py#L116-L152)),
-  [notifications](ajaxos/static/js/shell/shell.js#L324-L342), the [help menu](ajaxos/static/js/shell/shell.js#L279-L287)
-  and [your account menu](ajaxos/static/js/shell/shell.js#L256-L268) (dark or light theme, compact rows, reset pinned tools).
+  [notifications](ajaxos/static/js/shell/shell.js#L342-L360), the [help menu](ajaxos/static/js/shell/shell.js#L297-L305)
+  and [your account menu](ajaxos/static/js/shell/shell.js#L274-L286) (dark or light theme, compact rows, reset pinned tools).
 - **Rail (left):** your [pinned tools](ajaxos/static/js/shell/shell.js#L35), drawn by
-  [renderRail](ajaxos/static/js/shell/shell.js#L118-L156). Drag them into any order or collapse the rail for more room.
+  [renderRail](ajaxos/static/js/shell/shell.js#L135-L174). Drag them into any order or collapse the rail for more room.
 
 ### Building blocks every page shares
 
@@ -518,7 +562,7 @@ choice is remembered.
 The cards come from [list_projects](ajaxos/api/projects.py#L64-L70), which returns only projects you can see,
 each built by [project_card](ajaxos/api/projects.py#L27-L61). That function also leaves out the money for roles
 without Budget access. The coloured dot is the project's health, drawn by
-[healthDot](ajaxos/static/js/shell/shell.js#L208): green on track, amber at risk, red behind. The health
+[healthDot](ajaxos/static/js/shell/shell.js#L226): green on track, amber at risk, red behind. The health
 verdict itself comes from [the status report's traffic light](ajaxos/services/status_report.py#L317-L333).
 
 ### Project Home: your own dashboard
@@ -547,7 +591,7 @@ To add a widget: add an entry to `WIDGETS`, and optionally to `DEFAULTS` for the
 
 The schedule is the plan for the job: every task (an **activity**), how long it takes, and which ones must finish
 before others can start (the **links**). It comes from Primavera P6 or Outbuild; AjaxOS keeps a copy in the
-[Activity](ajaxos/models.py#L174-L201) and [ActivityLink](ajaxos/models.py#L204-L212) tables.
+[Activity](ajaxos/models.py#L183-L210) and [ActivityLink](ajaxos/models.py#L213-L221) tables.
 
 ### The Gantt chart
 
@@ -600,7 +644,7 @@ work. It's built from the same schedule data, so it's never out of date.
 
 A **submittal** is the paperwork (product data, shop drawings, samples) a subcontractor sends to the architect for
 approval before buying or building something. Procore tracks *where* each one is. AjaxOS also knows *when* it's
-needed, because each submittal points at the schedule activity it feeds (the [Submittal](ajaxos/models.py#L218-L240)
+needed, because each submittal points at the schedule activity it feeds (the [Submittal](ajaxos/models.py#L227-L249)
 table has an `activity_id`).
 
 [The Submittals page](ajaxos/static/js/views/submittals.js#L30-L158) is the register: filter, group by spec section or
@@ -630,7 +674,7 @@ that activity is critical). Asking an RFI ([create_rfi](ajaxos/api/pm.py#L195-L2
 today's date and your name; closing it ([update_rfi](ajaxos/api/pm.py#L214-L232)) fills in the closed date.
 
 Superintendents can ask and answer RFIs as well as project managers: the registry gives both roles write access
-(`FIELD_WRITE` in [the registry](ajaxos/registry.py#L53)).
+(`FIELD_WRITE` in [the registry](ajaxos/registry.py#L61)).
 
 [Back to contents](#contents)
 
@@ -680,7 +724,7 @@ per project; [templates](ajaxos/api/health.py#L162-L165) hands out blank templat
 ### Saved reviews
 
 [save_snapshot](ajaxos/api/health.py#L92-L109) freezes today's report as a weekly check or the monthly review
-(the [HealthSnapshot](ajaxos/models.py#L454-L472) table), so the trend line can compare weeks. The report itself is
+(the [HealthSnapshot](ajaxos/models.py#L463-L481) table), so the trend line can compare weeks. The report itself is
 built by [report](ajaxos/api/health.py#L61-L73).
 
 [Back to contents](#contents)
@@ -696,7 +740,7 @@ site (manpower), notes, safety notes and delays.
 Everything another tool already knows is filled in for you. [get_log](ajaxos/api/field.py#L48-L70) adds the day's
 deliveries, inspections and the activities the schedule says were in progress, so nobody types the same thing twice.
 Saving goes through [save_log](ajaxos/api/field.py#L93-L116); each crew line is a
-[ManpowerEntry](ajaxos/models.py#L288-L298). The status report checks that a log was filed every working day
+[ManpowerEntry](ajaxos/models.py#L297-L307). The status report checks that a log was filed every working day
 (rule FLD-1).
 
 ### Deliveries: the gate board
@@ -730,15 +774,15 @@ Before work gets covered up (drywall over pipes, concrete over rebar), the city 
 [The Inspections page](ajaxos/static/js/views/inspections.js#L23-L141) lists what's coming up and what passed or failed,
 each with a one-click link to the jurisdiction's own portal, which is still where the official request is made.
 
-[list_inspections](ajaxos/api/field.py#L269-L283) adds the activity each inspection holds up and the portal link.
-[create_inspection](ajaxos/api/field.py#L306-L324) defaults to the building department this job already uses;
-[update_inspection](ajaxos/api/field.py#L327-L344) records requests, dates and results.
+[list_inspections](ajaxos/api/field.py#L284-L298) adds the activity each inspection holds up and the portal link.
+[create_inspection](ajaxos/api/field.py#L321-L339) defaults to the building department this job already uses;
+[update_inspection](ajaxos/api/field.py#L342-L359) records requests, dates and results.
 
 ### AHJ Portals
 
 An **AHJ** ("Authority Having Jurisdiction") is the building department. Each has its own website for requesting
-inspections. [The AHJ Portals page](ajaxos/static/js/views/ahj.js#L22-L53) keeps every link in one place instead of
-everyone's bookmarks. People who manage inspections can fix a link with [update_ahj](ajaxos/api/field.py#L254-L266),
+inspections. [The AHJ Portals page](ajaxos/static/js/views/ahj.js#L23-L64) keeps every link in one place instead of
+everyone's bookmarks. People who manage inspections can fix a link with [update_ahj](ajaxos/api/field.py#L269-L281),
 which only accepts `https://` addresses so nobody can slip in a dangerous link.
 
 [Back to contents](#contents)
@@ -746,7 +790,7 @@ which only accepts `https://` addresses so nobody can slip in a dangerous link.
 ## Budget, Change Orders and Billing
 
 These three project tools show money from CMiC. Only roles with Budget access can open them (`MONEY` in
-[the registry](ajaxos/registry.py#L54)), and their figures are [hidden from everyone else](#money-is-hidden-from-roles-without-budget).
+[the registry](ajaxos/registry.py#L62)), and their figures are [hidden from everyone else](#money-is-hidden-from-roles-without-budget).
 All three pages are in [financials.js](ajaxos/static/js/views/financials.js).
 
 ### Budget
@@ -754,7 +798,7 @@ All three pages are in [financials.js](ajaxos/static/js/views/financials.js).
 [The Budget page](ajaxos/static/js/views/financials.js#L25-L65) has one row per cost code: what we planned to
 spend, what's committed in subcontracts, what's been spent, and what we now expect to spend in total. Red means the
 forecast is over budget. [budget](ajaxos/api/financials.py#L22-L34) works out the extra columns from the
-[BudgetLine](ajaxos/models.py#L357-L369) figures:
+[BudgetLine](ajaxos/models.py#L366-L378) figures:
 
 - **Revised budget** = original + approved changes.
 - **Variance** = revised − projected (negative means over budget).
@@ -770,7 +814,7 @@ forecast is over budget. [budget](ajaxos/api/financials.py#L22-L34) works out th
 
 [The Billing & Cash page](ajaxos/static/js/views/financials.js#L99-L146) shows each month-end: billed against earned,
 underbilling, and cash position (what the owner has paid us minus what we've paid out). The figures are
-[BillingPeriod](ajaxos/models.py#L387-L401) rows, filled from CMiC's month-end export by
+[BillingPeriod](ajaxos/models.py#L396-L410) rows, filled from CMiC's month-end export by
 [feed_billing](ajaxos/services/cmic_snapshots.py#L99-L116).
 
 Every figure is worked out with the same BGI formulas the company [Underbilling](#underbilling) tool uses, by
@@ -802,7 +846,7 @@ BigQuery ([refresh_from_bigquery](ajaxos/api/underbilling.py#L121-L142)). Either
    Rounding copies JavaScript exactly ([_int](ajaxos/services/underbilling_report.py#L361-L367)) so AjaxOS and BGI never differ by a cent.
 3. Each job's sub-jobs are read from the `SUBJOB_DETAIL` column by [parse_subjobs](ajaxos/services/underbilling_report.py#L247-L274).
 4. [store_export](ajaxos/services/cmic_snapshots.py#L73-L96) keeps it as that month's figures: one
-   [CmicExportLoad](ajaxos/models.py#L510-L527) and one [CmicJobRecord](ajaxos/models.py#L530-L541) per job, kept
+   [CmicExportLoad](ajaxos/models.py#L519-L536) and one [CmicJobRecord](ajaxos/models.py#L539-L550) per job, kept
    *exactly* as CMiC gave it so every rule can be re-run later. Loading a month again replaces it.
 
 ### Don't trust the file: re-do every formula
@@ -896,7 +940,7 @@ report**: the same jobs and the same sections. From there you can add any job, r
 follow, or start empty. Pick the month-end and sections (summary table, every formula per job, AP by category, sub-jobs,
 underbilled by month) and build it.
 
-- [create_report](ajaxos/api/cmic.py#L186-L200) saves the report's *choices* (a [CmicReport](ajaxos/models.py#L556-L569)):
+- [create_report](ajaxos/api/cmic.py#L186-L200) saves the report's *choices* (a [CmicReport](ajaxos/models.py#L565-L578)):
   title, month-end, jobs and sections. That saved choice is what the next report starts from.
 - The figures are never stored in the report. [report_data](ajaxos/api/cmic.py#L210-L218) rebuilds them from the stored
   CMiC export every time you [open the report](ajaxos/static/js/views/cmic_mine.js#L117-L151), so a report can never
@@ -953,7 +997,7 @@ The cover page shows a plain traffic light from [health](ajaxos/services/status_
 ### Snapshots
 
 "Save snapshot" (or the monthly report) freezes a copy with [take_snapshot](ajaxos/api/reports.py#L55-L69), as a
-[ReportSnapshot](ajaxos/models.py#L423-L432), so last month's report never changes after the fact. Everyone reads
+[ReportSnapshot](ajaxos/models.py#L432-L441), so last month's report never changes after the fact. Everyone reads
 the live report and snapshots through [redact](ajaxos/api/reports.py#L26-L39), which removes the money for roles that can't
 open Budget.
 
@@ -1002,10 +1046,10 @@ A phone book, with search, that stays in step with Procore.
   every company working on it. [directory](ajaxos/api/projects.py#L80-L93) finds the companies from the schedule
   (whoever owns activities) and adds their contacts.
 - **Company Directory** ([renderCompany](ajaxos/static/js/views/directory.js#L51-L58)): every subcontractor, supplier
-  and design firm, from [companies](ajaxos/api/admin.py#L111-L118).
+  and design firm, from [companies](ajaxos/api/admin.py#L161-L168).
 
 Click a company for [its drawer](ajaxos/static/js/views/directory.js#L18-L26): kind, trade, phone, email and its
-people. The records are [Company](ajaxos/models.py#L109-L118) and [Contact](ajaxos/models.py#L121-L129).
+people. The records are [Company](ajaxos/models.py#L118-L127) and [Contact](ajaxos/models.py#L130-L138).
 
 [Back to contents](#contents)
 
@@ -1024,9 +1068,9 @@ them are listed in one dictionary, [CONNECTORS](ajaxos/connectors/__init__.py#L1
 - **Sync a project** ([sync_project](ajaxos/connectors/base.py#L77-L79)): copy one project's records in.
   Records are matched by `(source, source_id)`, so syncing twice updates instead of duplicating.
 - [run_sync](ajaxos/connectors/base.py#L83-L100) wraps every sync: it records the attempt as a
-  [SyncRun](ajaxos/models.py#L407-L417) and makes sure one failure can never crash the app.
+  [SyncRun](ajaxos/models.py#L416-L426) and makes sure one failure can never crash the app.
 
-Credentials come only from [the settings](ajaxos/config.py#L62-L137), never from the code.
+Credentials come only from [the settings](ajaxos/config.py#L77-L161), never from the code.
 
 ### The connectors
 
@@ -1048,10 +1092,10 @@ and call `recompute_project()` after schedule syncs.
 
 ### The Integrations page
 
-[renderIntegrations](ajaxos/static/js/views/admin.js#L28-L77) is the fuse box (admins only). Each card says
+[renderIntegrations](ajaxos/static/js/views/admin.js#L32-L81) is the fuse box (admins only). Each card says
 whether that system is connected, which AjaxOS tools it feeds, which settings it still needs, and its recent sync runs
-([integrations](ajaxos/api/admin.py#L26-L34)). **Test** calls [test_integration](ajaxos/api/admin.py#L37-L44);
-**Sync now** calls [sync_integration](ajaxos/api/admin.py#L47-L57), which is audited. The BigQuery panel is
+([integrations](ajaxos/api/admin.py#L28-L36)). **Test** calls [test_integration](ajaxos/api/admin.py#L39-L46);
+**Sync now** calls [sync_integration](ajaxos/api/admin.py#L49-L59), which is audited. The BigQuery panel is
 explained in the next chapter.
 
 [Back to contents](#contents)
@@ -1092,9 +1136,9 @@ A test reads the code itself and fails if anything else ever touches the BigQuer
 
 ### For admins
 
-The [BigQuery panel](ajaxos/static/js/views/admin.js#L80-L116) on the Integrations page shows the settings and each
-lock's result ([status](ajaxos/api/bigquery.py#L47-L67)). Admins can [browse table names](ajaxos/static/js/views/admin.js#L119-L135)
-and [columns](ajaxos/static/js/views/admin.js#L138-L161) (names only) and preview 20 rows, which is audited
+The [BigQuery panel](ajaxos/static/js/views/admin.js#L84-L120) on the Integrations page shows the settings and each
+lock's result ([status](ajaxos/api/bigquery.py#L47-L67)). Admins can [browse table names](ajaxos/static/js/views/admin.js#L123-L139)
+and [columns](ajaxos/static/js/views/admin.js#L142-L165) (names only) and preview 20 rows, which is audited
 ([table_preview](ajaxos/api/bigquery.py#L106-L113)). To set up the field map without seeing any data,
 [bigquery_schema.py](scripts/bigquery_schema.py#L29-L68) lists table and column names only. Project and dataset names stay out of
 the repository.
@@ -1106,18 +1150,41 @@ the repository.
 The repository is public, so it never holds real project data. Instead an empty AjaxOS fills itself with made-up but
 realistic data, so every page has something to show and every rule has something to check.
 
-- [seed_demo](ajaxos/services/seed.py#L440-L484) creates demo people (one per role, all with the same demo password),
-  companies, building departments and five fictional projects from [PROJECTS](ajaxos/services/seed.py#L127-L138).
-- [_seed_project](ajaxos/services/seed.py#L487-L843) builds each project completely: a schedule from a
-  [template](ajaxos/services/seed.py#L155-L224) with real critical-path dates, submittals, RFIs, daily logs,
+- [seed_demo](ajaxos/services/seed.py#L467-L511) creates demo people (one per role, all with the same demo password),
+  companies, building departments and five fictional projects from [PROJECTS](ajaxos/services/seed.py#L154-L165).
+- [_seed_project](ajaxos/services/seed.py#L514-L870) builds each project completely: a schedule from a
+  [template](ajaxos/services/seed.py#L182-L251) with real critical-path dates, submittals, RFIs, daily logs,
   deliveries, inspections, budget, change orders and billing months, all consistent with each other.
 - [demo_cmic.build](ajaxos/services/demo_cmic.py#L86-L144) makes three months of fictional CMiC exports covering the demo
   projects plus made-up jobs, with a few planted errors (E1, E6, P1, P2) so the data checks have something to catch.
-- [ensure_demo_guest](ajaxos/services/seed.py#L846-L861) adds an owner's representative from outside the company,
+- [ensure_demo_guest](ajaxos/services/seed.py#L873-L888) adds an owner's representative from outside the company,
   so you can see the [company-email lock](#the-cmic-company-email-lock) keep them out of CMiC data.
 
 Everything uses a fixed random seed, so the demo is the same every time. The sign-in page lists one demo account per role
-([demo_accounts](ajaxos/api/auth.py#L64-L70)) when demo mode is on. Delete `data/ajaxos.db` to start fresh.
+([demo_accounts](ajaxos/api/auth.py#L112-L118)) when demo mode is on. Delete `data/ajaxos.db` to start fresh.
+
+The demo people's emails end in `ajax.example` ([DEMO_EMAIL_DOMAIN](ajaxos/config.py#L64)): `.example` is
+reserved for examples, so a demo account can never share an address with a real employee. Older demo databases used the
+company's real domain; [move_demo_emails](ajaxos/services/seed.py#L64-L75) renames them on start-up.
+
+### Live mode: no demo data
+
+With `AJAXOS_DEMO_MODE=0` AjaxOS is in **live mode**, the way the real site runs. Nothing made-up is ever added:
+[lifespan](ajaxos/main.py#L93-L114) skips the demo and instead runs
+[ensure_admins](ajaxos/services/accounts.py#L130-L146) (see [first sign-in](#first-sign-in-setup-codes)).
+
+Tools whose outside system isn't connected yet don't show an empty page; they show the same hazard tape as an unbuilt
+tool, saying what they're waiting for ("starts working when Procore is connected"). Each tool's
+[needs](ajaxos/registry.py#L161-L163) come from its data source (Portfolio needs Procore or CMiC, because that's where
+projects come from); [waiting_for](ajaxos/registry.py#L166-L173) checks which of them is connected, and
+[tool_status](ajaxos/registry.py#L176-L181) turns that into "live" or "construction". The menus and the server's
+guard both ask tool_status, so a waiting tool can't be opened by typing its address either. Tools that run on AjaxOS's
+own records (Users, Integrations, AHJ Portals, the CheatSheet, Deliveries, Inspections) work from day one. With no
+projects yet, project tools say so instead of opening ([noProjects](ajaxos/static/js/shell/page.js#L56-L59)).
+
+One more lock, **ACC-6**: demo data only ever goes into a demo database, meaning an empty one or one holding nobody but
+demo people ([is_demo_database](ajaxos/services/accounts.py#L149-L155)). So switching demo mode on by mistake
+over a live database adds nothing made-up next to real records.
 
 [Back to contents](#contents)
 
@@ -1165,7 +1232,7 @@ with `## Title`, and may say which AjaxOS pages open it with a hidden line like 
 To link words to code, write the link with an `@` and the *name* of the code, not a line number:
 
 ```
-the [gate](ajaxos/registry.py#L178-L192) checks your email
+the [gate](ajaxos/registry.py#L216-L230) checks your email
 the whole [settings file](ajaxos/config.py)
 a method: [save](ajaxos/static/js/ui/table.js#L51-L53)
 a line containing some text: [the CSP](@ajaxos/main.py:"CSP =")
@@ -1253,6 +1320,15 @@ resource group. The database is a file on a network share, which can't do the fa
 use the plain one through the [sqlite_journal setting](ajaxos/config.py#L45-L51). The step-by-step guide is in
 [DEPLOY.md](docs/DEPLOY.md).
 
+Two more one-time scripts, run in Azure Cloud Shell:
+
+- [go-live.sh](deploy/azure/go-live.sh) switches the site to [live mode](#live-mode-no-demo-data): demo mode off, a
+  fresh database file, the given emails as administrators, and a one-time setup code stored only as an Azure secret.
+- [spend-cap.sh](deploy/azure/spend-cap.sh) keeps the monthly bill under a limit. Azure budgets only send emails, so
+  it adds an off switch: at 80% of the budget a small Logic App stops the app (a stopped app costs nothing), and
+  another starts it again on the 1st of the month. While the app is stopped, provision.sh skips deploying rather than
+  waking it up.
+
 ### Helper scripts
 
 - [build_preview.py](scripts/build_preview.py#L118-L188) builds the [browser preview](#the-browser-preview).
@@ -1264,14 +1340,14 @@ use the plain one through the [sqlite_journal setting](ajaxos/config.py#L45-L51)
 
 ## Tools on the way
 
-Every tool AjaxOS will have is already in [the registry](ajaxos/registry.py#L56-L142), even before it's built. Unbuilt
+Every tool AjaxOS will have is already in [the registry](ajaxos/registry.py#L64-L150), even before it's built. Unbuilt
 tools are marked `status="construction"`. They show up in the Tools menu so people can see what's coming, and opening one
 shows a popup with yellow-and-black hazard tape: **Under Construction, Not Yet Implemented**, with what the tool will do
 and where its data will come from.
 
 - Any button anywhere can open that popup by carrying `data-uc="Feature name"`. One listener for the whole site, in
   [boot](ajaxos/static/js/app.js#L58-L80), catches the click and calls [underConstruction](ajaxos/static/js/ui/overlay.js#L63-L77).
-- Opening an unbuilt tool by link shows the same message as a full page ([construction.js](ajaxos/static/js/views/construction.js#L13-L25)),
+- Opening an unbuilt tool by link shows the same message as a full page ([construction.js](ajaxos/static/js/views/construction.js#L16-L33)),
   so a shared link to a future tool still explains itself.
 
 Planned tools include Documents, Drawings, Specifications, Photos, Meetings, Punch List, Safety, Timesheets, Schedule Health
@@ -1353,7 +1429,7 @@ What each file is for, in its own words (the comment at the top of the file).
 | [ajaxos/__init__.py](ajaxos/__init__.py) | AjaxOS - one website for every Ajax Building Company project. |
 | [ajaxos/__main__.py](ajaxos/__main__.py) | `python -m ajaxos` starts the website. |
 | [ajaxos/api/admin.py](ajaxos/api/admin.py) | Admin routes: integrations (connector status, test, sync), users & roles, company directory. |
-| [ajaxos/api/auth.py](ajaxos/api/auth.py) | Sign in, sign out, and "who am I?". |
+| [ajaxos/api/auth.py](ajaxos/api/auth.py) | Sign in, sign out, first-time password setup, and "who am I?". |
 | [ajaxos/api/bigquery.py](ajaxos/api/bigquery.py) | Admin routes for the BigQuery (CMiC data mart) connection: status, read-only checks, schema browser. |
 | [ajaxos/api/cheatsheet.py](ajaxos/api/cheatsheet.py) | The CheatSheet's code viewer: hands the CheatSheet page the text of AjaxOS's own source files. |
 | [ajaxos/api/cmic.py](ajaxos/api/cmic.py) | CMiC Data and My CMiC Jobs: every CMiC job's month-end figures, your own job list, and your reports. |
@@ -1382,6 +1458,7 @@ What each file is for, in its own words (the comment at the top of the file).
 | [ajaxos/models.py](ajaxos/models.py) | The AjaxOS data model: one tidy, shared shape for every piece of project information. |
 | [ajaxos/registry.py](ajaxos/registry.py) | The tool registry: the one list of every tool AjaxOS has (or will have), and who may use it. |
 | [ajaxos/security.py](ajaxos/security.py) | Sign-in and permissions. |
+| [ajaxos/services/accounts.py](ajaxos/services/accounts.py) | Accounts: how real people get into a live AjaxOS (no demo data), and the rules that keep that safe. |
 | [ajaxos/services/cmic_snapshots.py](ajaxos/services/cmic_snapshots.py) | CMiC month-end exports: load them, keep one per month, and build the underbilling report from them. |
 | [ajaxos/services/cpm.py](ajaxos/services/cpm.py) | Critical Path Method (CPM) engine - the math P6 does when you press F9. |
 | [ajaxos/services/deliveries.py](ajaxos/services/deliveries.py) | Delivery booking rules, ported from the Granted gate-control app. |
@@ -1412,20 +1489,20 @@ What each file is for, in its own words (the comment at the top of the file).
 | [ajaxos/static/js/ui/form.js](ajaxos/static/js/ui/form.js) | Forms in a dialog, described as data. instead of hand-writing HTML for every "Create RFI" / "Book delivery" form, a page lists its fields and formModal() draws them, collects the answers, checks required ones, and calls onSubmit(values). If onSubmit throws (e.g. the server said no), the message is shown in the dialog and it stays open. |
 | [ajaxos/static/js/ui/overlay.js](ajaxos/static/js/ui/overlay.js) | Overlays: modals, the Under Construction popup, side drawers, toasts and dropdown popovers. Everything that floats above the page lives here. openModal({...}) a centred dialog box (forms, confirmations) underConstruction(name) the hazard-tape "not built yet" box openDrawer({...}) a panel that slides in from the right to show details toast('Saved') a little message at the bottom that fades away popover(button, fn) a dropdown menu anchored under a button |
 | [ajaxos/static/js/ui/table.js](ajaxos/static/js/ui/table.js) | DataTable: the sortable, searchable, filterable, customizable table used by every register (submittals, RFIs, budget, deliveries...). you hand it a list of rows and a description of the columns. It draws a table with a search box, "Filters", "Group by" and "Columns" buttons. People can click headers to sort, hide or drag columns into their own order, and group rows - and those choices are remembered per person (saved under "table:<id>" in their preferences). |
-| [ajaxos/static/js/views/admin.js](ajaxos/static/js/views/admin.js) | Admin: Integrations (the connections to Procore, P6, Outbuild and CMiC) and Users & Permissions (who can open which tool). Integrations is the fuse box - each card says whether that system is connected, which AjaxOS tools it feeds, and which settings it still needs. "Test" checks the credentials; "Sync now" pulls a project's records in. Users & Permissions shows every person's role and a grid of what each role can do in each tool (none / read / write / admin). |
-| [ajaxos/static/js/views/ahj.js](ajaxos/static/js/views/ahj.js) | AHJ Portals: every building department Ajax works with, and the link to its online inspection portal. each city or county has its own website for requesting inspections. Instead of everyone keeping bookmarks, the links live here (and on each project's Inspections page). People with inspection rights can fix a link. |
+| [ajaxos/static/js/views/admin.js](ajaxos/static/js/views/admin.js) | Admin: Integrations (the connections to Procore, P6, Outbuild and CMiC) and Users & Permissions (who can open which tool). Integrations is the fuse box - each card says whether that system is connected, which AjaxOS tools it feeds, and which settings it still needs. "Test" checks the credentials; "Sync now" pulls a project's records in. Users & Permissions shows every person's role and a grid of what each role can do in each tool (none / read / write / admin). "Add person" creates an account with no password and shows a one-time setup code to hand over; the person chooses their own password with it on the sign-in page. "New code" does the same for someone who forgot theirs (their old password stops working). |
+| [ajaxos/static/js/views/ahj.js](ajaxos/static/js/views/ahj.js) | AHJ Portals: every building department Ajax works with, and the link to its online inspection portal. each city or county has its own website for requesting inspections. Instead of everyone keeping bookmarks, the links live here (and on each project's Inspections page). People with inspection rights can add a building department or fix a link. |
 | [ajaxos/static/js/views/cheatsheet.js](ajaxos/static/js/views/cheatsheet.js) | CheatSheet: every part of AjaxOS explained in plain words, with the code it talks about open right beside the explanation. a book on the left, the machine it describes on the right. The left side is the CheatSheet (written in docs/cheatsheet/, built by scripts/cheatsheet.py into static/cheatsheet.json - the same text as CheatSheet.md on GitHub). Underlined words with a </> mark are links to code: click one and the right side opens that file with those exact lines lit up, plus the function's own one-line explanation on top. "Next" and "Previous" walk through every code link in order, so you can read a whole chapter while the code follows along - no second tab. |
 | [ajaxos/static/js/views/cmic_data.js](ajaxos/static/js/views/cmic_data.js) | CMiC Data: every CMiC job's month-end figures, sliced any way you like. CMiC's month-end export lists every job in the company. This page puts all of it in one table and gives you a dropdown for every way finance and operations usually slice it: month-end, business unit, project executive, region, area manager, status, billing position, how underbilled, contract size, AR status, failed data checks, jobs you follow, jobs linked to AjaxOS - plus "group by", column sets and sorting. The numbers at the top add up only the rows you're looking at. Click a job for every formula worked out. Only people signed in with a company email can open it (registry "cmic" gate). Your filters are remembered (preference "cmic-data:view"). |
 | [ajaxos/static/js/views/cmic_job.js](ajaxos/static/js/views/cmic_job.js) | One CMiC job, explained: the drawer that opens when you click a job on the Underbilling, CMiC Data or My CMiC Jobs pages. shows the job's month-end figures the way CMiC reported them, then works every formula out with the real numbers (E1 underbilled = cost − billed, and so on) and says when CMiC's own figure disagrees. Below that: what the job has paid out, split by category (GCs, GRs, Trades, Insurance...), and every sub-job. The server side is services/cmic_snapshots.py:job_detail. |
 | [ajaxos/static/js/views/cmic_mine.js](ajaxos/static/js/views/cmic_mine.js) | My CMiC Jobs: the CMiC jobs you follow, and reports on the jobs you pick. out of every job in CMiC, pick the handful you care about (say jobs 7, 34 and 102). They're saved for you, so this page always opens on just those: how underbilled each is, how that changed, cash, and any failed data checks. "New report" builds a report on any jobs you choose - add some, remove some - and the next report starts from the jobs and sections of your last one. Reports are yours only, rebuilt from the stored CMiC export each time you open one, and can be printed or downloaded as Excel. Company emails only. |
-| [ajaxos/static/js/views/construction.js](ajaxos/static/js/views/construction.js) | The page shown when someone opens (by link) a tool that isn't built yet. From menus they get the hazard-tape popup instead; this is the same idea as a full page, so a shared link to a future tool still explains itself. |
+| [ajaxos/static/js/views/construction.js](ajaxos/static/js/views/construction.js) | The page shown when someone opens (by link) a tool that isn't turned on: either it isn't built yet, or (on a live site) the system it needs isn't connected yet, e.g. "starts working when Procore is connected". From menus they get the hazard-tape popup instead; this is the same idea as a full page, so a shared link to a future tool still explains itself. |
 | [ajaxos/static/js/views/daily_log.js](ajaxos/static/js/views/daily_log.js) | Daily Log: the superintendent's record of one day on site. pick a day from the strip along the top (green = submitted, amber = draft, red = missing). Type in the weather, who was on site (manpower), and notes. Everything another tool already knows - which activities were in progress, which trucks arrived, which inspections happened - is filled in on the right automatically, so nobody types it twice. "Copy crews from previous day" saves re-typing the same companies every morning. |
 | [ajaxos/static/js/views/deliveries.js](ajaxos/static/js/views/deliveries.js) | Deliveries: the gate board, with the Granted booking rules built in. each column is a gate, each row an hour the gate is open. Every booked truck is a card in its slot (green = approved, amber = needs review, grey = arrived). Book a delivery and the form checks the rules AS YOU TYPE - 48 hours' notice, gate open that day, room in the slot, material for upcoming work - and tells you exactly what's wrong and how to fix it before you submit. |
 | [ajaxos/static/js/views/directory.js](ajaxos/static/js/views/directory.js) | Directory: who's who. The project directory lists the team and every company working on the job; the company directory lists every firm Ajax works with. a phone book, with search, that's always in step with Procore. |
 | [ajaxos/static/js/views/financials.js](ajaxos/static/js/views/financials.js) | Financials (from CMiC): Budget, Change Orders, and Billing & Cash. - Budget: every cost code - what we planned to spend, what we've committed in subcontracts, what we've spent, and what we now expect to spend in total. Red means the forecast is over budget. - Change Orders: changes to the owner's contract (money and days). - Billing & Cash: month by month, have we billed the owner for what we've spent? Click any month to see the BGI formulas worked out with real numbers. |
 | [ajaxos/static/js/views/home.js](ajaxos/static/js/views/home.js) | Project Home: a dashboard of "widgets" each person arranges for themselves. the top banner says which job you're on and how it's doing. Below it are widgets - small cards like "Next 3 weeks", "Deliveries today", "Cost curve". Press Customize to drag them around, change their size, remove them, or add others from the gallery. Your layout is saved to your account, and each role starts with a sensible default (a superintendent sees field widgets first, an executive sees money first). |
 | [ajaxos/static/js/views/inspections.js](ajaxos/static/js/views/inspections.js) | Inspections: requests to the building department (AHJ) and their results. before work gets covered up (drywall over pipes, concrete over rebar), the city inspector has to sign it off. This page lists what's coming up, what passed or failed, and has a one-click link to the jurisdiction's own portal, which is still where the official request is made. AjaxOS keeps the record, ties each inspection to its schedule activity, and suggests what to request next. |
-| [ajaxos/static/js/views/login.js](ajaxos/static/js/views/login.js) | Sign-in page. email + password. In demo mode the page also lists one sample account per role (Admin, Executive, PM, Superintendent, Scheduler, Viewer); clicking one signs in as that person so you can see AjaxOS through their eyes. |
+| [ajaxos/static/js/views/login.js](ajaxos/static/js/views/login.js) | Sign-in page. email + password. Two extras: - "First time here?" swaps the form for email + one-time setup code + the password you choose. An admin gives you the code when they add you (the very first admin of a live site uses the server's own code). The code works once; after that you just sign in. - In demo mode the page also lists one sample account per role (Admin, Executive, PM, Superintendent, Scheduler, Viewer); clicking one signs in as that person so you can see AjaxOS through their eyes. A live site has no demo accounts, so none are shown. |
 | [ajaxos/static/js/views/lookahead.js](ajaxos/static/js/views/lookahead.js) | Look-Ahead: the next 3 or 6 weeks of work, day by day - the sheet a superintendent walks the foremen through every week. rows are activities happening soon, grouped by company (or by area); columns are working days. A shaded square means "that crew should be working on this that day" according to the live schedule. Red squares are critical. Superintendents and schedulers can type a new % complete right in the row - it saves immediately and the whole schedule is recalculated. |
 | [ajaxos/static/js/views/portfolio.js](ajaxos/static/js/views/portfolio.js) | Portfolio (company home): every project's health on one screen. the executive view. Totals across the company along the top, then one card per job showing how far along it is (vs. where the plan says it should be), whether it will finish on time, and whether it's heading over budget. Switch to a table to sort and filter. Click any job to open it. |
 | [ajaxos/static/js/views/rfis.js](ajaxos/static/js/views/rfis.js) | RFIs (Requests For Information): questions to the design team. when the drawings don't answer a question ("which detail applies at grid C?"), the field asks the architect in writing. This page lists every RFI, who has it (ball in court), how long it's been open, and what it might cost in money or days. Because each RFI can point at a schedule activity, AjaxOS warns when an unanswered question is sitting on the critical path. |
@@ -1436,8 +1513,10 @@ What each file is for, in its own words (the comment at the top of the file).
 | [ajaxos/static/js/views/submittals.js](ajaxos/static/js/views/submittals.js) | Submittals: the register, tied to the schedule. a submittal is the paperwork (product data, shop drawings, samples) a subcontractor sends for the architect's approval before buying or building something. Procore tracks WHERE each one is; AjaxOS also knows WHEN it's needed - because each submittal is linked to the schedule activity it feeds. So the register can warn "approval + 150-day lead time lands 12 days after the rooftop units are supposed to be set" long before anyone's standing on a roof waiting. |
 | [ajaxos/static/js/views/underbilling.js](ajaxos/static/js/views/underbilling.js) | Underbilling: the month-end Adjusted Underbillings schedule, from CMiC. "underbilled" means a job has cost more than we've billed the owner - we're carrying it on our own money. Each month CMiC's UNDERBILLING_CASHPOSITION export lists every job; this page builds the CFO's schedule from it with the BGI rules (services/underbilling_report.py): who's underbilled, by section, what changed since last month (from last month's stored export), and a data check that re-does every formula instead of trusting the file. Click a job to see each formula worked out and its AP split by category. Finance loads the month's export (.xlsx / .csv, or straight from BigQuery) and can download the whole report as Excel. |
 | [deploy/azure/containerapp.yaml](deploy/azure/containerapp.yaml) | The AjaxOS container app, as Azure Container Apps should run it. Used once, the first time provision.sh creates it. the recipe for the box that runs AjaxOS in Azure: which image, how much computer (half a CPU, 1 GB), its settings, and a network drive (Azure Files) mounted at /data so the database survives restarts. Exactly one copy runs at most (SQLite wants a single writer), and none while nobody's using it (it wakes on the first visit). The __WORDS__ are filled in by provision.sh; the session key is made fresh and never stored here. |
+| [deploy/azure/go-live.sh](deploy/azure/go-live.sh) | Switch the Azure AjaxOS from demo data to live mode: a fresh, empty database and real administrators. until now the site ran on made-up demo data that anyone could sign in to with the published demo password. This turns demo mode off and points AjaxOS at a NEW database file (the demo one is left untouched next to it), so nothing made-up comes along. The email addresses you give become administrators with no password yet. Each sets their own password once, on the sign-in page ("First time here? Use a setup code"), with a one-time setup code that this script makes and keeps only as an Azure secret: it is never printed, and nobody else sees it. Old demo sign-ins stop working at once (their sessions live in the demo database). |
 | [deploy/azure/provision.sh](deploy/azure/provision.sh) | Put a new version of AjaxOS on Azure Container Apps, creating whatever is missing first. GitHub runs this after every change to main. The first time, it builds the whole home for AjaxOS in the AjaxOS resource group: a Container Apps environment (the neighbourhood), a storage account with a file share (the filing cabinet where the database lives), and the container app itself (the house). Every later time it only swaps in the new image. Everything is "create if missing", so running it twice is harmless. |
 | [deploy/azure/setup-access.sh](deploy/azure/setup-access.sh) | One-time Azure setup so GitHub can deploy AjaxOS. Run it once in Azure Cloud Shell (the >_ button in the portal). GitHub needs a key to your Azure to put new versions of AjaxOS there. This makes a "robot" identity (a user-assigned managed identity) that GitHub may act as, but only when the request really comes from the main branch of AjaxAgents/AjaxOS (GitHub proves that with a signed token, so there is no password to steal). The robot may only touch the AjaxOS resource group. It also switches on the Azure services the app uses. |
+| [deploy/azure/spend-cap.sh](deploy/azure/spend-cap.sh) | Keep the AjaxOS site under a monthly budget: email warnings, and switch the site OFF before the budget runs out. Azure budgets only send emails - they never stop anything by themselves. So this adds a small "off switch": - a monthly budget on the AjaxOS resource group (default $15) that emails you at 50%, and when the month looks like it will go over; - at STOP_AT percent (default 80%, $12) the budget also rings an "action group", which calls a tiny Logic App that STOPS the container app. A stopped app costs nothing and shows no website; - a second Logic App starts it again at the start of each month (00:10 UTC on the 1st), when the budget resets. The Logic Apps may only stop/start this one app (a custom role with just those two permissions), nothing else. Azure's cost figures run 8-24 hours behind, which is why it stops at 80% and not 100%: the gap covers the delay. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Ajax's project information lives in several systems that don't talk to each other: Procore (submittals, RFIs, daily logs, directory), Primavera P6 or Outbuild (the CPM schedule) and CMiC (job cost, billing, cash). AjaxOS is a hub: **connectors** pull each system's records and translate them into **one shared data model**; **services** run fixed, tested rules on that model (CPM, underbilling, delivery booking, cross-system checks); a **JSON API** serves it, permission-checked; and a **single-page website** presents it the way each person wants. |
 | [docs/BIGQUERY.md](docs/BIGQUERY.md) | AjaxOS reads Ajax's CMiC data mart in BigQuery to fill the Budget, Change Orders, Billing & Cash, Underbilling and Status Report tools. It **only reads**. This page is for IT: how to set up the connection, and why AjaxOS can't change any data even if something goes wrong. |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Three ways, from "see it now" to "the company website". |
@@ -1454,6 +1533,7 @@ What each file is for, in its own words (the comment at the top of the file).
 | [start.bat](start.bat) | Start AjaxOS on Windows. Double-click this file. the first time, it makes a private copy of Python just for AjaxOS and installs what AjaxOS needs (about a minute). Then it starts the website and opens your browser. Close this window to stop AjaxOS. |
 | [start.sh](start.sh) | Start AjaxOS on Mac/Linux: creates a private Python environment the first time, then runs the server. |
 | [tests/conftest.py](tests/conftest.py) | Test setup: every test run gets its own throw-away database full of demo data. |
+| [tests/test_accounts.py](tests/test_accounts.py) | Accounts on a real site: adding people, one-time setup codes, choosing a password, and slowing down guessing. |
 | [tests/test_api.py](tests/test_api.py) | API tests: every live tool answers, and every lock holds. |
 | [tests/test_bigquery.py](tests/test_bigquery.py) | Tests for the read-only BigQuery connection (CMiC data mart). |
 | [tests/test_build_preview.py](tests/test_build_preview.py) | Tests for the browser-preview build's archive unpacking. |
@@ -1461,6 +1541,7 @@ What each file is for, in its own words (the comment at the top of the file).
 | [tests/test_cmic_access.py](tests/test_cmic_access.py) | Who may see CMiC data, and the CMiC Data / My CMiC Jobs pages. |
 | [tests/test_cpm.py](tests/test_cpm.py) | Tests for the CPM engine. Small hand-checkable schedules, so a person can verify every number. |
 | [tests/test_health_scorecard.py](tests/test_health_scorecard.py) | Tests for the Submittal & RFI Health rules (SRH-1..6, HI-1) and the monthly scorecard (SC-1..3). |
+| [tests/test_live_mode.py](tests/test_live_mode.py) | Live mode: AjaxOS with demo mode off, as the real site runs before any outside system is connected. |
 | [tests/test_preview_bridge.py](tests/test_preview_bridge.py) | The browser-preview bridge must drive the real app without a network server. |
 | [tests/test_rules.py](tests/test_rules.py) | Tests for the ported business rules (BGI underbilling, Granted deliveries). |
 | [tests/test_underbilling_api.py](tests/test_underbilling_api.py) | The company Underbilling routes: the stored CMiC months, loading an export, the Excel download. |
@@ -1483,26 +1564,32 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`integrations()`](ajaxos/api/admin.py#L26-L34) | `GET /api/integrations` List every outside-system connection (Procore, P6, Outbuild, CMiC) with its status and its last five sync runs. Admins only. |
-| [`test_integration()`](ajaxos/api/admin.py#L37-L44) | `POST /api/integrations/{key}/test` Ask one connector to check it can reach its system (a harmless 'are you there?'), without copying any data. |
-| [`sync_integration()`](ajaxos/api/admin.py#L47-L57) | `POST /api/integrations/{key}/sync/{pid}` Pull the latest data from one connector into one project now, and note it in the audit trail. |
-| [`users()`](ajaxos/api/admin.py#L60-L65) | `GET /api/users` Everyone who can sign in, what role they have and whether they can see CMiC data, plus the list of roles to choose from. |
-| [`_admin_view()`](ajaxos/api/admin.py#L68-L70) | A user as the Users page shows them, including whether they can see CMiC data right now. |
-| [`UserChange`](ajaxos/api/admin.py#L73-L76) | What an admin may change about a person: their role, and their CMiC access (auto = by email, always, or never). |
-| [`change_user()`](ajaxos/api/admin.py#L79-L99) | `PATCH /api/users/{uid}` Change someone's role and/or whether they may see CMiC data. Every change is audited. |
-| [`audit_log()`](ajaxos/api/admin.py#L102-L108) | `GET /api/audit` The last 200 things people changed, newest first, with names and project numbers filled in. Admins only. |
-| [`companies()`](ajaxos/api/admin.py#L111-L118) | `GET /api/companies` Every company in the directory (subcontractors, suppliers, designers) with its contacts. |
+| [`integrations()`](ajaxos/api/admin.py#L28-L36) | `GET /api/integrations` List every outside-system connection (Procore, P6, Outbuild, CMiC) with its status and its last five sync runs. Admins only. |
+| [`test_integration()`](ajaxos/api/admin.py#L39-L46) | `POST /api/integrations/{key}/test` Ask one connector to check it can reach its system (a harmless 'are you there?'), without copying any data. |
+| [`sync_integration()`](ajaxos/api/admin.py#L49-L59) | `POST /api/integrations/{key}/sync/{pid}` Pull the latest data from one connector into one project now, and note it in the audit trail. |
+| [`users()`](ajaxos/api/admin.py#L62-L67) | `GET /api/users` Everyone who can sign in, what role they have and whether they can see CMiC data, plus the list of roles to choose from. |
+| [`_admin_view()`](ajaxos/api/admin.py#L70-L75) | A user as the Users page shows them: whether they can see CMiC data right now, and whether they have chosen a password yet or still hold an unused setup code. |
+| [`NewPerson`](ajaxos/api/admin.py#L78-L83) | Who an admin is adding: their name, work email, job title and role. |
+| [`add_user()`](ajaxos/api/admin.py#L86-L105) | `POST /api/users` Add a person. They get no password: the answer carries a one-time setup code (shown to the admin once, never stored) that the person uses on the sign-in page to choose their own. Audited. |
+| [`new_setup_code()`](ajaxos/api/admin.py#L108-L120) | `POST /api/users/{uid}/setup-code` Give someone a fresh one-time setup code, e.g. when they forgot their password. Their old password stops working and they're signed out everywhere (rule ACC-5). Not for yourself, so an admin can't lock themselves out. |
+| [`UserChange`](ajaxos/api/admin.py#L123-L126) | What an admin may change about a person: their role, and their CMiC access (auto = by email, always, or never). |
+| [`change_user()`](ajaxos/api/admin.py#L129-L149) | `PATCH /api/users/{uid}` Change someone's role and/or whether they may see CMiC data. Every change is audited. |
+| [`audit_log()`](ajaxos/api/admin.py#L152-L158) | `GET /api/audit` The last 200 things people changed, newest first, with names and project numbers filled in. Admins only. |
+| [`companies()`](ajaxos/api/admin.py#L161-L168) | `GET /api/companies` Every company in the directory (subcontractors, suppliers, designers) with its contacts. |
 
 #### ajaxos/api/auth.py
 
 | Name | What it does |
 | --- | --- |
-| [`LoginBody`](ajaxos/api/auth.py#L23-L26) | What the sign-in form sends: an email and a password. |
-| [`user_out()`](ajaxos/api/auth.py#L29-L33) | What the browser is allowed to know about a user (never the password hash). |
-| [`login()`](ajaxos/api/auth.py#L36-L47) | `POST /api/auth/login` Sign in: check the email and password, start a session and hand the browser its session cookie. Gives the same error for 'no such person' and 'wrong password' so nobody can fish for emails. |
-| [`logout()`](ajaxos/api/auth.py#L50-L55) | `POST /api/auth/logout` Sign out: end the session on the server and tell the browser to forget its cookie. |
-| [`me()`](ajaxos/api/auth.py#L58-L61) | `GET /api/auth/me` Who am I? The signed-in person's name, role and email, for the top bar. |
-| [`demo_accounts()`](ajaxos/api/auth.py#L64-L70) | `GET /api/auth/demo-accounts` The sign-in page lists these so people can try each role. Empty when demo mode is off. |
+| [`LoginBody`](ajaxos/api/auth.py#L31-L34) | What the sign-in form sends: an email and a password. |
+| [`user_out()`](ajaxos/api/auth.py#L37-L41) | What the browser is allowed to know about a user (never the password hash). |
+| [`_signed_in()`](ajaxos/api/auth.py#L44-L50) | Start a session for this person and hand the browser its cookie (HTTPS-only on the server, never readable by page scripts). |
+| [`login()`](ajaxos/api/auth.py#L53-L67) | `POST /api/auth/login` Sign in: check the email and password, start a session and hand the browser its session cookie. Gives the same error (and takes the same time) for 'no such person' and 'wrong password' so nobody can fish for emails. |
+| [`SetupBody`](ajaxos/api/auth.py#L70-L74) | What 'First time here?' sends: your email, the one-time setup code you were given, and the password you chose. |
+| [`setup()`](ajaxos/api/auth.py#L77-L95) | `POST /api/auth/setup` Choose your password with a one-time setup code, then you're signed in. The code is used up (rules ACC-1 to ACC-3 in services/accounts.py); a wrong email or code gets one plain answer either way. |
+| [`logout()`](ajaxos/api/auth.py#L98-L103) | `POST /api/auth/logout` Sign out: end the session on the server and tell the browser to forget its cookie. |
+| [`me()`](ajaxos/api/auth.py#L106-L109) | `GET /api/auth/me` Who am I? The signed-in person's name, role and email, for the top bar. |
+| [`demo_accounts()`](ajaxos/api/auth.py#L112-L118) | `GET /api/auth/demo-accounts` The sign-in page lists these so people can try each role. Empty when demo mode is off. |
 
 #### ajaxos/api/bigquery.py
 
@@ -1576,11 +1663,12 @@ Every function, method and class, with the explanation written right above it in
 | [`set_delivery_status()`](ajaxos/api/field.py#L218-L233) | `PATCH /api/projects/{pid}/deliveries/{did}` Change a delivery's status (approve it, mark it arrived...). Only known statuses are accepted, and the change is audited. |
 | [`list_ahj()`](ajaxos/api/field.py#L239-L242) | `GET /api/ahj` Every building department (AHJ) with its inspection-scheduling portal link. |
 | [`AHJBody`](ajaxos/api/field.py#L245-L251) | What editing an AHJ sends: name, jurisdiction, portal link, phone and notes. |
-| [`update_ahj()`](ajaxos/api/field.py#L254-L266) | `PATCH /api/ahj/{aid}` Edit a building department's details. Portal links must be https:// so nobody can slip in a bad link. |
-| [`list_inspections()`](ajaxos/api/field.py#L269-L283) | `GET /api/projects/{pid}/inspections` A project's inspections, each with the activity it holds up and the building department's portal link. |
-| [`InspectionBody`](ajaxos/api/field.py#L286-L300) | What creating or editing an inspection sends: type, discipline, location, permit, dates, status, inspector, result. |
-| [`create_inspection()`](ajaxos/api/field.py#L306-L324) | `POST /api/projects/{pid}/inspections` Add an inspection to a project. If no building department is picked, it reuses the one this job already uses. |
-| [`update_inspection()`](ajaxos/api/field.py#L327-L344) | `PATCH /api/projects/{pid}/inspections/{iid}` Change an inspection (request it, schedule it, record the result). Fills in today's date when it is first marked Requested. |
+| [`add_ahj()`](ajaxos/api/field.py#L254-L266) | `POST /api/ahj` Add a building department and its inspection portal. Links must be https:// (same rule as editing). |
+| [`update_ahj()`](ajaxos/api/field.py#L269-L281) | `PATCH /api/ahj/{aid}` Edit a building department's details. Portal links must be https:// so nobody can slip in a bad link. |
+| [`list_inspections()`](ajaxos/api/field.py#L284-L298) | `GET /api/projects/{pid}/inspections` A project's inspections, each with the activity it holds up and the building department's portal link. |
+| [`InspectionBody`](ajaxos/api/field.py#L301-L315) | What creating or editing an inspection sends: type, discipline, location, permit, dates, status, inspector, result. |
+| [`create_inspection()`](ajaxos/api/field.py#L321-L339) | `POST /api/projects/{pid}/inspections` Add an inspection to a project. If no building department is picked, it reuses the one this job already uses. |
+| [`update_inspection()`](ajaxos/api/field.py#L342-L359) | `PATCH /api/projects/{pid}/inspections/{iid}` Change an inspection (request it, schedule it, record the result). Fills in today's date when it is first marked Requested. |
 
 #### ajaxos/api/financials.py
 
@@ -1715,7 +1803,9 @@ Every function, method and class, with the explanation written right above it in
 | [`_load_dotenv()`](ajaxos/config.py#L22-L36) | Read KEY=value lines from a `.env` file into the environment, if one exists. |
 | [`_journal_mode()`](ajaxos/config.py#L45-L51) | The SQLite journal mode from AJAXOS_SQLITE_JOURNAL, refusing anything that isn't one of SQLite's own modes (it goes into a PRAGMA, so only known words may pass). |
 | [`_flag()`](ajaxos/config.py#L54-L59) | Read an on/off setting. "1", "true", "yes" and "on" all mean on. |
-| [`Settings`](ajaxos/config.py#L62-L137) | Every setting AjaxOS reads at start-up, each from an environment variable with a safe default (database, secret key, demo mode, connector credentials, BigQuery limits, company email domains). Nothing secret lives in the code. |
+| [`_domains()`](ajaxos/config.py#L67-L69) | A comma-separated list of email domains, cleaned up ("@Ajax.com, x.org" -> ("ajax.com", "x.org")). |
+| [`_emails()`](ajaxos/config.py#L72-L74) | A comma-separated list of email addresses, lower-cased; anything without an @ is dropped. |
+| [`Settings`](ajaxos/config.py#L77-L161) | Every setting AjaxOS reads at start-up, each from an environment variable with a safe default (database, secret key, demo mode, connector credentials, BigQuery limits, company email domains). Nothing secret lives in the code. |
 
 #### ajaxos/connectors/base.py
 
@@ -1841,13 +1931,13 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`SecurityMiddleware`](ajaxos/main.py#L42-L88) | Two safety rules applied to every request. |
-| [`SecurityMiddleware.__init__()`](ajaxos/main.py#L58-L60) | Wrap the app: every request passes through this guard first. |
-| [`SecurityMiddleware.__call__()`](ajaxos/main.py#L62-L88) | For each request: refuse changes to the API that lack the X-AjaxOS: 1 header (stops other websites making your browser act for you), then add the safety headers (content security policy, no-sniff, caching rules) to every reply. |
-| [`SecurityMiddleware.__call__.send_with_headers()`](ajaxos/main.py#L78-L86) | Add the safety headers as the reply goes out, plus a caching rule: API answers are never stored, website files are re-checked each visit. |
-| [`lifespan()`](ajaxos/main.py#L91-L103) | Runs once when the server starts: build tables, add demo data if the database is empty. |
-| [`create_app()`](ajaxos/main.py#L106-L128) | Build the app. `serve_website=False` gives just the API (the browser preview serves the page itself). |
-| [`create_app.health()`](ajaxos/main.py#L115-L118) | `GET /api/health` A tiny 'are you alive?' answer for uptime checks and the deployment platform. |
+| [`SecurityMiddleware`](ajaxos/main.py#L44-L90) | Two safety rules applied to every request. |
+| [`SecurityMiddleware.__init__()`](ajaxos/main.py#L60-L62) | Wrap the app: every request passes through this guard first. |
+| [`SecurityMiddleware.__call__()`](ajaxos/main.py#L64-L90) | For each request: refuse changes to the API that lack the X-AjaxOS: 1 header (stops other websites making your browser act for you), then add the safety headers (content security policy, no-sniff, caching rules) to every reply. |
+| [`SecurityMiddleware.__call__.send_with_headers()`](ajaxos/main.py#L80-L88) | Add the safety headers as the reply goes out, plus a caching rule: API answers are never stored, website files are re-checked each visit. |
+| [`lifespan()`](ajaxos/main.py#L93-L114) | Runs once when the server starts: build tables, then either add demo data (demo mode, and only into a demo database - rule ACC-6) or make sure the named administrators exist (live mode). |
+| [`create_app()`](ajaxos/main.py#L117-L139) | Build the app. `serve_website=False` gives just the API (the browser preview serves the page itself). |
+| [`create_app.health()`](ajaxos/main.py#L126-L129) | `GET /api/health` A tiny 'are you alive?' answer for uptime checks and the deployment platform. |
 
 #### ajaxos/models.py
 
@@ -1855,66 +1945,95 @@ Every function, method and class, with the explanation written right above it in
 | --- | --- |
 | [`utcnow()`](ajaxos/models.py#L22-L28) | The current time in UTC (one helper so every timestamp is made the same way). |
 | [`SourceMixin`](ajaxos/models.py#L31-L36) | Bookkeeping shared by every record that comes from an outside system. |
-| [`User`](ajaxos/models.py#L42-L55) | Someone who can sign in to AjaxOS. `role` decides which tools they can open. |
-| [`LoginSession`](ajaxos/models.py#L58-L64) | A signed-in browser. The cookie holds `token`; deleting the row signs the browser out. |
-| [`Preference`](ajaxos/models.py#L67-L77) | A user's saved choices (dashboard layout, pinned tools, table columns, theme...). |
-| [`AuditEvent`](ajaxos/models.py#L80-L89) | A permanent note of who changed what, and when. Nothing is edited silently. |
-| [`Notification`](ajaxos/models.py#L92-L103) | A message in someone's bell menu (e.g. 'RFI 031 is now in your court'). |
-| [`Company`](ajaxos/models.py#L109-L118) | A firm we work with: subcontractor, supplier, architect, owner... |
-| [`Contact`](ajaxos/models.py#L121-L129) | A person at one of those companies. |
-| [`Project`](ajaxos/models.py#L135-L161) | One job. Holds the IDs that link it to the same job inside Procore, P6 and CMiC. |
-| [`ProjectMember`](ajaxos/models.py#L164-L168) | Which users are on which project team (admins and executives see every project). |
-| [`Activity`](ajaxos/models.py#L174-L201) | One line of the schedule (a task or a milestone). |
-| [`ActivityLink`](ajaxos/models.py#L204-L212) | 'B can't start until A finishes' (plus a lag in working days). FS = finish-to-start. |
-| [`Submittal`](ajaxos/models.py#L218-L240) | A package a subcontractor sends for the design team's approval before buying/installing. |
-| [`RFI`](ajaxos/models.py#L243-L267) | A Request For Information: a question to the design team about the drawings/specs. |
-| [`DailyLog`](ajaxos/models.py#L273-L285) | The superintendent's record of one day on site. |
-| [`ManpowerEntry`](ajaxos/models.py#L288-L298) | One company's crew on one daily log (headcount x hours). |
-| [`Delivery`](ajaxos/models.py#L301-L320) | A booked truck delivery (rules ported from the Granted gate-control app). |
-| [`AHJ`](ajaxos/models.py#L323-L331) | An Authority Having Jurisdiction (the building department) and its inspection portal. |
-| [`Inspection`](ajaxos/models.py#L334-L351) | A request for the AHJ (or a third party) to come inspect work. |
-| [`BudgetLine`](ajaxos/models.py#L357-L369) | One cost code of the project budget (a row in the CMiC job cost report). |
-| [`ChangeOrder`](ajaxos/models.py#L372-L384) | A change to the owner contract (adds/removes money and/or days). |
-| [`BillingPeriod`](ajaxos/models.py#L387-L401) | Month-end money position for one job (the same figures BGI's underbilling report reads). |
-| [`SyncRun`](ajaxos/models.py#L407-L417) | One attempt by a connector to pull data in (shown on the Integrations page). |
-| [`ReportSnapshot`](ajaxos/models.py#L423-L432) | A frozen copy of a Project Status Report, so last month's report never changes. |
-| [`HealthImport`](ajaxos/models.py#L438-L451) | A CSV export (schedule, submittal log or RFI log) loaded into the health tool for one project. |
-| [`HealthSnapshot`](ajaxos/models.py#L454-L472) | A saved health review (weekly check or monthly IOR), so trends can be compared over time. |
-| [`ScorecardItem`](ajaxos/models.py#L478-L488) | One recurring monthly deliverable (e.g. "Updated master schedule", due the 5th), shared by every project. |
-| [`ScorecardEntry`](ajaxos/models.py#L491-L504) | One project's status for one deliverable in one month (at most one row per project, month and item). |
-| [`CmicExportLoad`](ajaxos/models.py#L510-L527) | One load of CMiC's month-end UNDERBILLING_CASHPOSITION export (from a file or from BigQuery). |
-| [`CmicJobRecord`](ajaxos/models.py#L530-L541) | One job's row of a CMiC export, kept exactly as CMiC gave it (every rule re-runs on `record`). |
-| [`IssuedSchedule`](ajaxos/models.py#L544-L553) | The month-end Adjusted Underbillings schedule as the CFO issued it (BGI's schedule CSV), for the X checks. |
-| [`CmicReport`](ajaxos/models.py#L556-L569) | A report someone built on the My CMiC Jobs page: which jobs, which month-end, which sections. |
+| [`User`](ajaxos/models.py#L42-L64) | Someone who can sign in to AjaxOS. `role` decides which tools they can open. |
+| [`LoginSession`](ajaxos/models.py#L67-L73) | A signed-in browser. The cookie holds `token`; deleting the row signs the browser out. |
+| [`Preference`](ajaxos/models.py#L76-L86) | A user's saved choices (dashboard layout, pinned tools, table columns, theme...). |
+| [`AuditEvent`](ajaxos/models.py#L89-L98) | A permanent note of who changed what, and when. Nothing is edited silently. |
+| [`Notification`](ajaxos/models.py#L101-L112) | A message in someone's bell menu (e.g. 'RFI 031 is now in your court'). |
+| [`Company`](ajaxos/models.py#L118-L127) | A firm we work with: subcontractor, supplier, architect, owner... |
+| [`Contact`](ajaxos/models.py#L130-L138) | A person at one of those companies. |
+| [`Project`](ajaxos/models.py#L144-L170) | One job. Holds the IDs that link it to the same job inside Procore, P6 and CMiC. |
+| [`ProjectMember`](ajaxos/models.py#L173-L177) | Which users are on which project team (admins and executives see every project). |
+| [`Activity`](ajaxos/models.py#L183-L210) | One line of the schedule (a task or a milestone). |
+| [`ActivityLink`](ajaxos/models.py#L213-L221) | 'B can't start until A finishes' (plus a lag in working days). FS = finish-to-start. |
+| [`Submittal`](ajaxos/models.py#L227-L249) | A package a subcontractor sends for the design team's approval before buying/installing. |
+| [`RFI`](ajaxos/models.py#L252-L276) | A Request For Information: a question to the design team about the drawings/specs. |
+| [`DailyLog`](ajaxos/models.py#L282-L294) | The superintendent's record of one day on site. |
+| [`ManpowerEntry`](ajaxos/models.py#L297-L307) | One company's crew on one daily log (headcount x hours). |
+| [`Delivery`](ajaxos/models.py#L310-L329) | A booked truck delivery (rules ported from the Granted gate-control app). |
+| [`AHJ`](ajaxos/models.py#L332-L340) | An Authority Having Jurisdiction (the building department) and its inspection portal. |
+| [`Inspection`](ajaxos/models.py#L343-L360) | A request for the AHJ (or a third party) to come inspect work. |
+| [`BudgetLine`](ajaxos/models.py#L366-L378) | One cost code of the project budget (a row in the CMiC job cost report). |
+| [`ChangeOrder`](ajaxos/models.py#L381-L393) | A change to the owner contract (adds/removes money and/or days). |
+| [`BillingPeriod`](ajaxos/models.py#L396-L410) | Month-end money position for one job (the same figures BGI's underbilling report reads). |
+| [`SyncRun`](ajaxos/models.py#L416-L426) | One attempt by a connector to pull data in (shown on the Integrations page). |
+| [`ReportSnapshot`](ajaxos/models.py#L432-L441) | A frozen copy of a Project Status Report, so last month's report never changes. |
+| [`HealthImport`](ajaxos/models.py#L447-L460) | A CSV export (schedule, submittal log or RFI log) loaded into the health tool for one project. |
+| [`HealthSnapshot`](ajaxos/models.py#L463-L481) | A saved health review (weekly check or monthly IOR), so trends can be compared over time. |
+| [`ScorecardItem`](ajaxos/models.py#L487-L497) | One recurring monthly deliverable (e.g. "Updated master schedule", due the 5th), shared by every project. |
+| [`ScorecardEntry`](ajaxos/models.py#L500-L513) | One project's status for one deliverable in one month (at most one row per project, month and item). |
+| [`CmicExportLoad`](ajaxos/models.py#L519-L536) | One load of CMiC's month-end UNDERBILLING_CASHPOSITION export (from a file or from BigQuery). |
+| [`CmicJobRecord`](ajaxos/models.py#L539-L550) | One job's row of a CMiC export, kept exactly as CMiC gave it (every rule re-runs on `record`). |
+| [`IssuedSchedule`](ajaxos/models.py#L553-L562) | The month-end Adjusted Underbillings schedule as the CFO issued it (BGI's schedule CSV), for the X checks. |
+| [`CmicReport`](ajaxos/models.py#L565-L578) | A report someone built on the My CMiC Jobs page: which jobs, which month-end, which sections. |
 
 #### ajaxos/registry.py
 
 | Name | What it does |
 | --- | --- |
-| [`Tool`](ajaxos/registry.py#L31-L47) | One tool on the menu: its id, name, group, icon, whether it's live or under construction, where its data comes from, which roles may read or change it, and any extra lock (like the CMiC company-email gate). |
-| [`permission()`](ajaxos/registry.py#L150-L161) | How much a role may do in a tool: "none", "read", "write" or "admin". |
-| [`allows()`](ajaxos/registry.py#L164-L166) | True when `role` has at least `needed` level in `tool_id` (the role alone; see user_allows). |
-| [`email_domain()`](ajaxos/registry.py#L169-L175) | The part after the LAST @, lower-cased ("pat@ajaxbuildingcompany.com" -> "ajaxbuildingcompany.com"). |
-| [`gate_open()`](ajaxos/registry.py#L178-L192) | Does this person pass a tool's extra lock? |
-| [`user_permission()`](ajaxos/registry.py#L195-L201) | What this person may do in a tool: their role's level, or "none" if the tool's gate is shut. |
-| [`user_allows()`](ajaxos/registry.py#L204-L206) | True when this person (role AND gate) has at least `needed` level in `tool_id`. |
-| [`tools_for()`](ajaxos/registry.py#L209-L223) | Every tool, each tagged with what this person may do in it (the frontend greys out 'none'). |
-| [`permission_matrix()`](ajaxos/registry.py#L226-L232) | Role x tool grid for the Users & Permissions page. |
+| [`Tool`](ajaxos/registry.py#L36-L55) | One tool on the menu: its id, name, group, icon, whether it's live or under construction, where its data comes from, which roles may read or change it, and any extra lock (like the CMiC company-email gate). |
+| [`needs_of()`](ajaxos/registry.py#L161-L163) | The connectors this tool needs for real data (any one of them): its own `needs`, or what its source implies. |
+| [`waiting_for()`](ajaxos/registry.py#L166-L173) | In live mode, the names of the systems this tool is still waiting for (["Procore"]); empty when it can run. |
+| [`tool_status()`](ajaxos/registry.py#L176-L181) | Whether a tool opens right now: "live", or "construction" when it isn't built yet OR (live mode) the system it needs isn't connected. The menus and the server guard (security.require) both use this, so they always agree. |
+| [`permission()`](ajaxos/registry.py#L188-L199) | How much a role may do in a tool: "none", "read", "write" or "admin". |
+| [`allows()`](ajaxos/registry.py#L202-L204) | True when `role` has at least `needed` level in `tool_id` (the role alone; see user_allows). |
+| [`email_domain()`](ajaxos/registry.py#L207-L213) | The part after the LAST @, lower-cased ("pat@ajaxbuildingcompany.com" -> "ajaxbuildingcompany.com"). |
+| [`gate_open()`](ajaxos/registry.py#L216-L230) | Does this person pass a tool's extra lock? |
+| [`user_permission()`](ajaxos/registry.py#L233-L239) | What this person may do in a tool: their role's level, or "none" if the tool's gate is shut. |
+| [`user_allows()`](ajaxos/registry.py#L242-L244) | True when this person (role AND gate) has at least `needed` level in `tool_id`. |
+| [`tools_for()`](ajaxos/registry.py#L247-L265) | Every tool, each tagged with what this person may do in it (the frontend greys out 'none'). |
+| [`permission_matrix()`](ajaxos/registry.py#L268-L274) | Role x tool grid for the Users & Permissions page. |
 
 #### ajaxos/security.py
 
 | Name | What it does |
 | --- | --- |
-| [`hash_password()`](ajaxos/security.py#L36-L40) | Scramble a password with a random salt. The result is safe to store. |
-| [`verify_password()`](ajaxos/security.py#L43-L50) | True when `password` scrambles to the same value we stored. Never raises. |
-| [`start_session()`](ajaxos/security.py#L56-L65) | Create a new login for `user` and return it (the caller sets the cookie). |
-| [`end_session()`](ajaxos/security.py#L68-L75) | Sign a browser out by deleting its token. |
-| [`current_user()`](ajaxos/security.py#L78-L87) | FastAPI dependency: who is making this request? Answers 401 if nobody is signed in. |
-| [`require()`](ajaxos/security.py#L90-L106) | Build a guard: the request continues only if the user's role allows `level` on `tool_id` and they pass the tool's extra lock, if it has one (registry.gate_open: CMiC data needs a company email). |
-| [`require.guard()`](ajaxos/security.py#L97-L104) | The check FastAPI runs before the route: is this person's role allowed this level on this tool, and are they past the tool's extra lock? If not, a clear 403 saying which. |
-| [`sees_all_projects()`](ajaxos/security.py#L112-L114) | Admins and executives see the whole portfolio; everyone else sees their own teams. |
-| [`visible_project_ids()`](ajaxos/security.py#L117-L121) | IDs of the projects this user is allowed to open. |
-| [`load_project()`](ajaxos/security.py#L124-L132) | Fetch a project, or answer 404 when it doesn't exist or the user isn't on its team. |
+| [`hash_password()`](ajaxos/security.py#L40-L44) | Scramble a password with a random salt. The result is safe to store. |
+| [`verify_password()`](ajaxos/security.py#L47-L57) | True when `password` scrambles to the same value we stored. Never raises; an empty `stored` (no password chosen yet) never matches anything. |
+| [`waste_a_check()`](ajaxos/security.py#L63-L69) | Do a full password check against a throw-away hash, so 'no such person' takes as long as 'wrong password' and the timing can't reveal who has an account. |
+| [`Throttle`](ajaxos/security.py#L72-L107) | Counts recent failed tries per key (an email address) and says when a key has had too many. |
+| [`Throttle.__init__()`](ajaxos/security.py#L79-L82) | `limit` failures within `window_seconds` and the key has to wait until the oldest one ages out. |
+| [`Throttle._recent()`](ajaxos/security.py#L84-L92) | This key's failures still inside the window (older ones are forgotten). |
+| [`Throttle.blocked()`](ajaxos/security.py#L94-L96) | Has this key used up its tries for now? |
+| [`Throttle.fail()`](ajaxos/security.py#L98-L103) | Note one more failed try for this key (and tidy up, so the list can't grow without end). |
+| [`Throttle.clear()`](ajaxos/security.py#L105-L107) | Forget this key's failures (after a successful sign-in). |
+| [`start_session()`](ajaxos/security.py#L113-L122) | Create a new login for `user` and return it (the caller sets the cookie). |
+| [`end_session()`](ajaxos/security.py#L125-L132) | Sign a browser out by deleting its token. |
+| [`end_user_sessions()`](ajaxos/security.py#L135-L138) | Sign one person out everywhere (every browser), e.g. when their password is reset. The caller commits. |
+| [`current_user()`](ajaxos/security.py#L141-L150) | FastAPI dependency: who is making this request? Answers 401 if nobody is signed in. |
+| [`require()`](ajaxos/security.py#L153-L174) | Build a guard: the request continues only if the user's role allows `level` on `tool_id` and they pass the tool's extra lock, if it has one (registry.gate_open: CMiC data needs a company email). |
+| [`require.guard()`](ajaxos/security.py#L160-L172) | The check FastAPI runs before the route: is the tool turned on, is this person's role allowed this level on it, and are they past the tool's extra lock? If not, a clear 403 saying which. |
+| [`sees_all_projects()`](ajaxos/security.py#L180-L182) | Admins and executives see the whole portfolio; everyone else sees their own teams. |
+| [`visible_project_ids()`](ajaxos/security.py#L185-L189) | IDs of the projects this user is allowed to open. |
+| [`load_project()`](ajaxos/security.py#L192-L200) | Fetch a project, or answer 404 when it doesn't exist or the user isn't on its team. |
+
+#### ajaxos/services/accounts.py
+
+| Name | What it does |
+| --- | --- |
+| [`normalize_code()`](ajaxos/services/accounts.py#L44-L46) | A setup code as typed, made comparable: capitals, no spaces or dashes ("abcd-efgh" -> "ABCDEFGH"). |
+| [`code_hash()`](ajaxos/services/accounts.py#L49-L51) | The scramble of a setup code that we store instead of the code (sha256 is enough: codes are long and random). |
+| [`new_setup_code()`](ajaxos/services/accounts.py#L54-L57) | A fresh random setup code, like "K7QM-2XRA-9DPW" (12 characters, about 59 bits of chance). |
+| [`_aware()`](ajaxos/services/accounts.py#L60-L62) | Treat a time read back from the database as UTC (SQLite forgets the time zone). |
+| [`setup_pending()`](ajaxos/services/accounts.py#L65-L68) | Does this person hold an unused, unexpired admin-issued setup code? |
+| [`issue_setup_code()`](ajaxos/services/accounts.py#L71-L84) | Give a person a new one-time setup code and return it (shown once to the admin, never stored). |
+| [`setup_code_ok()`](ajaxos/services/accounts.py#L87-L93) | Is `code` a valid setup code for this person right now? (ACC-1 for admin-issued codes, ACC-2 for the server's.) |
+| [`server_code_ok()`](ajaxos/services/accounts.py#L96-L100) | ACC-2: is `code` the server's own setup code, for a named admin who hasn't already used this very code? |
+| [`password_problem()`](ajaxos/services/accounts.py#L103-L111) | Why this new password isn't allowed (ACC-3), or None when it's fine. |
+| [`finish_setup()`](ajaxos/services/accounts.py#L114-L121) | Save the person's chosen password and use up the setup code they used (it can't be used again). Caller commits. |
+| [`name_from_email()`](ajaxos/services/accounts.py#L124-L127) | A first guess at someone's name from their address ("jack.lund@x.com" -> "Jack Lund"); they're an admin anyway. |
+| [`ensure_admins()`](ajaxos/services/accounts.py#L130-L146) | Make sure every AJAXOS_ADMIN_EMAILS address has an account and is an administrator. Returns the emails it added. |
+| [`is_demo_database()`](ajaxos/services/accounts.py#L149-L155) | ACC-6: may demo data go into this database? Only if it's empty or every account in it is a demo account. |
 
 #### ajaxos/services/cmic_snapshots.py
 
@@ -1988,18 +2107,20 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`ProjectSpec`](ajaxos/services/seed.py#L103-L124) | The recipe for one fictional demo project: number, name, client, sector, address, stage, value, start date and how far along it is. |
-| [`T`](ajaxos/services/seed.py#L143-L152) | One activity in the demo schedule template: key, name, WBS area, duration, trade and the activities it follows. |
-| [`schedule_template()`](ajaxos/services/seed.py#L155-L224) | A typical mid-rise build, sequenced the way a scheduler would link it. |
-| [`_links()`](ajaxos/services/seed.py#L227-L234) | The template's 'follows' lists turned into links (predecessor, successor, type, lag). |
-| [`_month_ends()`](ajaxos/services/seed.py#L409-L418) | Every month-end from start's month up to (and including) the last one on/before end. |
-| [`_smoothstep()`](ajaxos/services/seed.py#L421-L424) | An S-shaped 0..1 curve - the classic shape of cumulative construction cost. |
-| [`_person()`](ajaxos/services/seed.py#L427-L429) | A made-up person's name for demo data. |
-| [`_phone()`](ajaxos/services/seed.py#L432-L434) | A made-up 555 phone number for demo data. |
-| [`seed_demo()`](ajaxos/services/seed.py#L440-L484) | Fill an EMPTY database with demo data. Returns False (and does nothing) if users already exist. |
-| [`_seed_project()`](ajaxos/services/seed.py#L487-L843) | Build one complete demo project: schedule with CPM dates, submittals, RFIs, daily logs, deliveries, inspections, budget, change orders and billing months - all fictional, all consistent with each other. |
-| [`_seed_project.act_start()`](ajaxos/services/seed.py#L567-L570) | When a template activity starts (actual if it has started, otherwise planned). |
-| [`ensure_demo_guest()`](ajaxos/services/seed.py#L846-L861) | Add the outside-company demo account (and put it on the first project's team) if it isn't there yet. |
+| [`demo_emails()`](ajaxos/services/seed.py#L58-L61) | Every address a demo account has ever had (today's and the legacy ones): the test for 'is this a demo person?'. |
+| [`move_demo_emails()`](ajaxos/services/seed.py#L64-L75) | Rename demo accounts still on the legacy domain to DEMO_EMAIL_DOMAIN. Returns how many it renamed. |
+| [`ProjectSpec`](ajaxos/services/seed.py#L130-L151) | The recipe for one fictional demo project: number, name, client, sector, address, stage, value, start date and how far along it is. |
+| [`T`](ajaxos/services/seed.py#L170-L179) | One activity in the demo schedule template: key, name, WBS area, duration, trade and the activities it follows. |
+| [`schedule_template()`](ajaxos/services/seed.py#L182-L251) | A typical mid-rise build, sequenced the way a scheduler would link it. |
+| [`_links()`](ajaxos/services/seed.py#L254-L261) | The template's 'follows' lists turned into links (predecessor, successor, type, lag). |
+| [`_month_ends()`](ajaxos/services/seed.py#L436-L445) | Every month-end from start's month up to (and including) the last one on/before end. |
+| [`_smoothstep()`](ajaxos/services/seed.py#L448-L451) | An S-shaped 0..1 curve - the classic shape of cumulative construction cost. |
+| [`_person()`](ajaxos/services/seed.py#L454-L456) | A made-up person's name for demo data. |
+| [`_phone()`](ajaxos/services/seed.py#L459-L461) | A made-up 555 phone number for demo data. |
+| [`seed_demo()`](ajaxos/services/seed.py#L467-L511) | Fill an EMPTY database with demo data. Returns False (and does nothing) if users already exist. |
+| [`_seed_project()`](ajaxos/services/seed.py#L514-L870) | Build one complete demo project: schedule with CPM dates, submittals, RFIs, daily logs, deliveries, inspections, budget, change orders and billing months - all fictional, all consistent with each other. |
+| [`_seed_project.act_start()`](ajaxos/services/seed.py#L594-L597) | When a template activity starts (actual if it has started, otherwise planned). |
+| [`ensure_demo_guest()`](ajaxos/services/seed.py#L873-L888) | Add the outside-company demo account (and put it on the first project's team) if it isn't there yet. |
 
 #### ajaxos/services/status_report.py
 
@@ -2100,7 +2221,7 @@ Every function, method and class, with the explanation written right above it in
 | --- | --- |
 | [`boot()`](ajaxos/static/js/app.js#L58-L80) | Start the website: hook up the Under Construction buttons and the 'signed out' signal, load who you are, then draw the page for the current address (or the sign-in screen). |
 | [`showLogin()`](ajaxos/static/js/app.js#L83-L91) | Show the sign-in screen; once someone signs in, load their session and go to their start page. |
-| [`route()`](ajaxos/static/js/app.js#L97-L131) | Draw the page for the address in the bar (#/p/12/submittals...): check the tool exists and you may open it, load its view module, and hand it the page. |
+| [`route()`](ajaxos/static/js/app.js#L97-L132) | Draw the page for the address in the bar (#/p/12/submittals...): check the tool exists and you may open it, load its view module, and hand it the page. |
 
 #### ajaxos/static/js/core/api.js
 
@@ -2182,10 +2303,11 @@ Every function, method and class, with the explanation written right above it in
 | [`howItWorks()`](ajaxos/static/js/shell/page.js#L39-L42) | The small book button on every page header that opens this tool's chapter of the CheatSheet. |
 | [`tabs()`](ajaxos/static/js/shell/page.js#L45-L48) | Tabs: [{ id, label, count }] -> safe html. The page listens for clicks on [data-tab]. |
 | [`loading()`](ajaxos/static/js/shell/page.js#L51-L53) | A 'Loading...' spinner page while a tool fetches its data. |
-| [`errorBox()`](ajaxos/static/js/shell/page.js#L56-L60) | A friendly 'This page couldn't load' box with the reason and a Reload button. |
-| [`noAccess()`](ajaxos/static/js/shell/page.js#L63-L70) | Shown instead of a tool the person's role can't open (a lock, not an error). |
-| [`statusPill()`](ajaxos/static/js/shell/page.js#L80-L83) | A coloured status label: green for done/approved, amber for waiting, red for overdue/rejected (or the tone you pass). |
-| [`ucButton()`](ajaxos/static/js/shell/page.js#L86-L88) | Small "Under construction" button that matches real buttons. |
+| [`noProjects()`](ajaxos/static/js/shell/page.js#L56-L59) | The page for a project tool when there are no projects to open it on (a new live site, or not on a team yet). |
+| [`errorBox()`](ajaxos/static/js/shell/page.js#L62-L66) | A friendly 'This page couldn't load' box with the reason and a Reload button. |
+| [`noAccess()`](ajaxos/static/js/shell/page.js#L69-L76) | Shown instead of a tool the person's role can't open (a lock, not an error). |
+| [`statusPill()`](ajaxos/static/js/shell/page.js#L86-L89) | A coloured status label: green for done/approved, amber for waiting, red for overdue/rejected (or the tone you pass). |
+| [`ucButton()`](ajaxos/static/js/shell/page.js#L92-L94) | Small "Under construction" button that matches real buttons. |
 
 #### ajaxos/static/js/shell/shell.js
 
@@ -2195,22 +2317,24 @@ Every function, method and class, with the explanation written right above it in
 | [`sourceLabel()`](ajaxos/static/js/shell/shell.js#L37) | A data source's display name ('p6' -> 'Primavera P6'). |
 | [`currentPid()`](ajaxos/static/js/shell/shell.js#L40-L45) | The project to use when someone opens a project tool from a company page. |
 | [`toolHref()`](ajaxos/static/js/shell/shell.js#L48-L50) | Where a tool lives: a project address or a company address. |
-| [`openTool()`](ajaxos/static/js/shell/shell.js#L53-L64) | Open a tool - or show the hazard tape if it's not built yet, or explain a lock. |
-| [`buildShell()`](ajaxos/static/js/shell/shell.js#L67-L104) | build |
-| [`updateShell()`](ajaxos/static/js/shell/shell.js#L107-L115) | Called on every route change: update labels and the active rail item. |
-| [`renderRail()`](ajaxos/static/js/shell/shell.js#L118-L156) | rail |
-| [`companyMenu()`](ajaxos/static/js/shell/shell.js#L159-L166) | menus |
-| [`projectMenu()`](ajaxos/static/js/shell/shell.js#L169-L198) | The project switcher drop-down: search your projects and jump to the same tool on another one. |
-| [`switchProject()`](ajaxos/static/js/shell/shell.js#L201-L205) | Keep the same tool when switching projects (Procore does this too). |
-| [`healthDot()`](ajaxos/static/js/shell/shell.js#L208) | The coloured dot for a project's health: green on track, amber at risk, red behind. |
-| [`toolMenu()`](ajaxos/static/js/shell/shell.js#L211-L253) | The Tools drop-down: every tool by group, with live ones first and an option to show the ones you can't open. |
-| [`userMenu()`](ajaxos/static/js/shell/shell.js#L256-L268) | Your account menu: your name and role, dark/light theme, compact or comfortable rows, reset pinned tools, and sign out. |
-| [`resetPreview()`](ajaxos/static/js/shell/shell.js#L271-L276) | Browser preview only: wipe this browser's copy of the demo database and start over. |
-| [`helpMenu()`](ajaxos/static/js/shell/shell.js#L279-L287) | The ? menu: the CheatSheet (opened at the chapter for the page you're on) and the future training center. |
-| [`demoInfo()`](ajaxos/static/js/shell/shell.js#L290-L310) | Explain what you're looking at: the browser preview (everything runs in this tab) or the server's demo data. |
-| [`loadNotifications()`](ajaxos/static/js/shell/shell.js#L315-L321) | Fetch your notifications and update the red count on the bell. |
-| [`notesMenu()`](ajaxos/static/js/shell/shell.js#L324-L342) | The notifications drop-down: newest first, click one to open what it's about, or mark all read. |
-| [`openPalette()`](ajaxos/static/js/shell/shell.js#L345-L406) | command palette (Ctrl+K) |
+| [`waitingNote()`](ajaxos/static/js/shell/shell.js#L53-L55) | The hazard-tape sentence for a tool that isn't on: what it's waiting for (live site), or that it isn't built yet. |
+| [`openTool()`](ajaxos/static/js/shell/shell.js#L58-L73) | Open a tool - or show the hazard tape if it's not on yet, explain a lock, or say there are no projects yet. |
+| [`noProjectsText()`](ajaxos/static/js/shell/shell.js#L76-L81) | What to say when someone opens a project tool but has no projects (a new live site, or not on any team yet). |
+| [`buildShell()`](ajaxos/static/js/shell/shell.js#L84-L121) | build |
+| [`updateShell()`](ajaxos/static/js/shell/shell.js#L124-L132) | Called on every route change: update labels and the active rail item. |
+| [`renderRail()`](ajaxos/static/js/shell/shell.js#L135-L174) | rail |
+| [`companyMenu()`](ajaxos/static/js/shell/shell.js#L177-L184) | menus |
+| [`projectMenu()`](ajaxos/static/js/shell/shell.js#L187-L216) | The project switcher drop-down: search your projects and jump to the same tool on another one. |
+| [`switchProject()`](ajaxos/static/js/shell/shell.js#L219-L223) | Keep the same tool when switching projects (Procore does this too). |
+| [`healthDot()`](ajaxos/static/js/shell/shell.js#L226) | The coloured dot for a project's health: green on track, amber at risk, red behind. |
+| [`toolMenu()`](ajaxos/static/js/shell/shell.js#L229-L271) | The Tools drop-down: every tool by group, with live ones first and an option to show the ones you can't open. |
+| [`userMenu()`](ajaxos/static/js/shell/shell.js#L274-L286) | Your account menu: your name and role, dark/light theme, compact or comfortable rows, reset pinned tools, and sign out. |
+| [`resetPreview()`](ajaxos/static/js/shell/shell.js#L289-L294) | Browser preview only: wipe this browser's copy of the demo database and start over. |
+| [`helpMenu()`](ajaxos/static/js/shell/shell.js#L297-L305) | The ? menu: the CheatSheet (opened at the chapter for the page you're on) and the future training center. |
+| [`demoInfo()`](ajaxos/static/js/shell/shell.js#L308-L328) | Explain what you're looking at: the browser preview (everything runs in this tab) or the server's demo data. |
+| [`loadNotifications()`](ajaxos/static/js/shell/shell.js#L333-L339) | Fetch your notifications and update the red count on the bell. |
+| [`notesMenu()`](ajaxos/static/js/shell/shell.js#L342-L360) | The notifications drop-down: newest first, click one to open what it's about, or mark all read. |
+| [`openPalette()`](ajaxos/static/js/shell/shell.js#L363-L424) | command palette (Ctrl+K) |
 
 #### ajaxos/static/js/ui/charts.js
 
@@ -2284,18 +2408,20 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`renderIntegrations()`](ajaxos/static/js/views/admin.js#L28-L77) | The Integrations page: each outside system's status, its last sync runs, Test and Sync buttons, and the BigQuery panel. |
-| [`bigQueryPanel()`](ajaxos/static/js/views/admin.js#L80-L116) | The BigQuery panel: its settings, the four read-only locks and whether each passed, and buttons to browse the CMiC tables. |
-| [`browseTables()`](ajaxos/static/js/views/admin.js#L119-L135) | A drawer listing the CMiC dataset's tables (names and sizes only). |
-| [`openTable()`](ajaxos/static/js/views/admin.js#L138-L161) | A drawer with one table's columns and which AjaxOS field each feeds, plus a 20-row preview button (audited). |
-| [`renderUsers()`](ajaxos/static/js/views/admin.js#L167-L225) | The Users & Permissions page: everyone's role and CMiC access (admins can change both), the role-by-tool grid, and the audit trail. |
+| [`renderIntegrations()`](ajaxos/static/js/views/admin.js#L32-L81) | The Integrations page: each outside system's status, its last sync runs, Test and Sync buttons, and the BigQuery panel. |
+| [`bigQueryPanel()`](ajaxos/static/js/views/admin.js#L84-L120) | The BigQuery panel: its settings, the four read-only locks and whether each passed, and buttons to browse the CMiC tables. |
+| [`browseTables()`](ajaxos/static/js/views/admin.js#L123-L139) | A drawer listing the CMiC dataset's tables (names and sizes only). |
+| [`openTable()`](ajaxos/static/js/views/admin.js#L142-L165) | A drawer with one table's columns and which AjaxOS field each feeds, plus a 20-row preview button (audited). |
+| [`renderUsers()`](ajaxos/static/js/views/admin.js#L171-L279) | The Users & Permissions page: everyone's role and CMiC access (admins can change both), the role-by-tool grid, and the audit trail. |
+| [`renderUsers.showCode()`](ajaxos/static/js/views/admin.js#L209-L218) | Show a setup code once, with a copy button and what to tell the person. AjaxOS keeps no copy of the code. |
+| [`renderUsers.upsert()`](ajaxos/static/js/views/admin.js#L220-L224) | Put a changed or new person into the table without reloading the page. |
 
 #### ajaxos/static/js/views/ahj.js
 
 | Name | What it does |
 | --- | --- |
-| [`render()`](ajaxos/static/js/views/ahj.js#L22-L53) | The AHJ Portals page: every building department with its inspection-scheduling portal link, editable by people who can manage inspections. |
-| [`render.redraw()`](ajaxos/static/js/views/ahj.js#L51) | Listen on the page element (re-created on each draw), never on #main, which outlives this page. |
+| [`render()`](ajaxos/static/js/views/ahj.js#L23-L64) | The AHJ Portals page: every building department with its inspection-scheduling portal link, editable by people who can manage inspections. |
+| [`render.redraw()`](ajaxos/static/js/views/ahj.js#L62) | Listen on the page element (re-created on each draw), never on #main, which outlives this page. |
 
 #### ajaxos/static/js/views/cheatsheet.js
 
@@ -2352,7 +2478,7 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`render()`](ajaxos/static/js/views/construction.js#L13-L25) | The page for a tool that isn't built yet: what it will do, where its data will come from, and the hazard tape. |
+| [`render()`](ajaxos/static/js/views/construction.js#L16-L33) | The page for a tool that isn't turned on: what it will do, what it's waiting for, and the hazard tape. |
 
 #### ajaxos/static/js/views/daily_log.js
 
@@ -2402,7 +2528,9 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`render()`](ajaxos/static/js/views/login.js#L14-L65) | The sign-in screen: email and password, and in demo mode a one-click list of demo people to try each role. |
+| [`render()`](ajaxos/static/js/views/login.js#L20-L102) | The sign-in screen: email and password (or first-time setup with a code), and in demo mode a list of demo people. |
+| [`render.setMode()`](ajaxos/static/js/views/login.js#L56-L68) | Switch between signing in and first-time setup: same email box, different fields and wording. |
+| [`render.send()`](ajaxos/static/js/views/login.js#L71-L84) | Send the form (or a demo card's details), show the server's message if it says no, and go in if it says yes. |
 
 #### ajaxos/static/js/views/lookahead.js
 
@@ -2582,6 +2710,24 @@ Every function, method and class, with the explanation written right above it in
 | [`guest()`](tests/conftest.py#L60-L63) | Someone from outside the company (an owner's rep): a viewer whose email isn't on a company domain. |
 | [`pid()`](tests/conftest.py#L66-L69) | The id of the main demo project (24-031). |
 
+#### tests/test_accounts.py
+
+| Name | What it does |
+| --- | --- |
+| [`_anon()`](tests/test_accounts.py#L28-L32) | *No explanation yet.* |
+| [`test_setup_codes_are_random_readable_and_compared_loosely()`](tests/test_accounts.py#L35-L41) | Checks that setup codes are random readable and compared loosely. |
+| [`test_acc3_password_rules()`](tests/test_accounts.py#L44-L48) | Checks that acc3 password rules. |
+| [`test_name_from_email()`](tests/test_accounts.py#L51-L53) | Checks that name from email. |
+| [`test_acc1_admin_issued_code_works_once_until_it_expires()`](tests/test_accounts.py#L56-L69) | Checks that acc1 admin issued code works once until it expires. |
+| [`test_acc2_server_code_works_once_per_code_and_only_for_named_admins()`](tests/test_accounts.py#L72-L85) | Checks that acc2 server code works once per code and only for named admins. |
+| [`test_ensure_admins_adds_and_promotes_but_never_demotes()`](tests/test_accounts.py#L88-L100) | Checks that ensure admins adds and promotes but never demotes. |
+| [`test_acc6_demo_data_only_goes_into_a_demo_database()`](tests/test_accounts.py#L103-L113) | Checks that acc6 demo data only goes into a demo database. |
+| [`test_admin_adds_a_person_who_sets_their_own_password()`](tests/test_accounts.py#L116-L142) | Checks that admin adds a person who sets their own password. |
+| [`test_only_admins_add_people_and_nobody_resets_themselves()`](tests/test_accounts.py#L145-L149) | Checks that only admins add people and nobody resets themselves. |
+| [`test_acc4_too_many_wrong_tries_and_that_email_waits()`](tests/test_accounts.py#L152-L159) | Checks that acc4 too many wrong tries and that email waits. |
+| [`test_adding_a_building_department()`](tests/test_accounts.py#L162-L168) | Checks that adding a building department. |
+| [`test_old_demo_databases_get_the_new_demo_domain()`](tests/test_accounts.py#L171-L183) | Checks that old demo databases get the new demo domain. |
+
 #### tests/test_api.py
 
 | Name | What it does |
@@ -2711,6 +2857,12 @@ Every function, method and class, with the explanation written right above it in
 | [`test_regional_view_respects_project_visibility()`](tests/test_health_scorecard.py#L164-L168) | Checks that regional view respects project visibility. |
 | [`test_only_executives_and_admins_change_the_shared_checklist()`](tests/test_health_scorecard.py#L171-L178) | Checks that only executives and admins change the shared checklist. |
 | [`test_saved_health_review_shows_as_evidence()`](tests/test_health_scorecard.py#L181-L185) | Checks that saved health review shows as evidence. |
+
+#### tests/test_live_mode.py
+
+| Name | What it does |
+| --- | --- |
+| [`test_live_site_has_no_demo_data_and_waits_for_its_connectors()`](tests/test_live_mode.py#L47-L76) | Checks that live site has no demo data and waits for its connectors. |
 
 #### tests/test_preview_bridge.py
 

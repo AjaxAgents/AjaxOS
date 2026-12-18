@@ -49,7 +49,12 @@ export function toolHref(t, pid = currentPid()) {
   return t.scope === 'company' ? companyLink(t.id) : projectLink(pid, t.id);
 }
 
-/** Open a tool - or show the hazard tape if it's not built yet, or explain a lock. */
+/** The hazard-tape sentence for a tool that isn't on: what it's waiting for (live site), or that it isn't built yet. */
+export function waitingNote(t) {
+  return t.waiting_for?.length ? `It starts working when ${t.waiting_for.join(' or ')} is connected.` : 'Not yet implemented.';
+}
+
+/** Open a tool - or show the hazard tape if it's not on yet, explain a lock, or say there are no projects yet. */
 export function openTool(t, pid) {
   if (!t) return;
   if (t.permission === 'none') {
@@ -57,10 +62,22 @@ export function openTool(t, pid) {
     return;
   }
   if (t.status !== 'live') {
-    underConstruction(t.name, { note: t.blurb ? `${t.blurb} Not yet implemented.` : undefined, source: t.source });
+    underConstruction(t.name, { note: t.blurb ? `${t.blurb} ${waitingNote(t)}` : waitingNote(t), source: t.waiting_for?.length ? '' : t.source });
+    return;
+  }
+  if (t.scope === 'project' && !state.projects.length) {
+    openModal({ title: 'No projects yet', body: noProjectsText(), actions: [{ label: 'OK', kind: 'primary' }] });
     return;
   }
   go(toolHref(t, pid));
+}
+
+/** What to say when someone opens a project tool but has no projects (a new live site, or not on any team yet). */
+export function noProjectsText() {
+  const portfolio = tool('portfolio');
+  return portfolio?.waiting_for?.length
+    ? html`<p>Projects arrive when ${portfolio.waiting_for.join(' or ')} is connected. Until then the project tools have nothing to show.</p>`
+    : html`<p>You aren't on any project team yet. Ask an AjaxOS administrator to add you to one.</p>`;
 }
 
 // ============================================================================ build
@@ -131,7 +148,8 @@ function renderRail() {
       <div class="rail-section">
         <div class="rail-title">${raw(icon('pin', 13))}<span>${p ? `Pinned for ${p.number}` : 'Pinned tools'}</span></div>
         <div class="rail-list" data-pins>${pinned.map((id) => item(tool(id), toolHref(tool(id), pid), true))}</div>
-        ${pinned.length ? '' : html`<div class="rail-empty">Star tools in the Tools menu to pin them here.</div>`}
+        ${!state.projects.length ? html`<div class="rail-empty">No projects yet, so project tools have nothing to show.</div>`
+          : pinned.length ? '' : html`<div class="rail-empty">Star tools in the Tools menu to pin them here.</div>`}
         <button class="rail-item" data-act="add" style="color:var(--muted)">${raw(icon('plus', 18))}<span>All tools</span></button>
       </div>
       <div class="rail-section">
@@ -151,7 +169,7 @@ function renderRail() {
   });
   rail.querySelectorAll('.rail-item[data-tool]').forEach((a) => a.addEventListener('click', (e) => {
     const t = tool(a.dataset.tool);
-    if (t.status !== 'live' || t.permission === 'none') { e.preventDefault(); openTool(t); }
+    if (t.status !== 'live' || t.permission === 'none' || (t.scope === 'project' && !state.projects.length)) { e.preventDefault(); openTool(t); }
   }));
 }
 

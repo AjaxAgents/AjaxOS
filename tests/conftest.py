@@ -39,22 +39,22 @@ def _client(app, email: str) -> TestClient:
 
 @pytest.fixture(scope="session")
 def admin(app):
-    return _client(app, "alex.morgan@ajaxbuilding.com")
+    return _client(app, "alex.morgan@ajax.example")
 
 
 @pytest.fixture(scope="session")
 def pm(app):
-    return _client(app, "priya.shah@ajaxbuilding.com")
+    return _client(app, "priya.shah@ajax.example")
 
 
 @pytest.fixture(scope="session")
 def superintendent(app):
-    return _client(app, "marcus.bell@ajaxbuilding.com")
+    return _client(app, "marcus.bell@ajax.example")
 
 
 @pytest.fixture(scope="session")
 def viewer(app):
-    return _client(app, "sam.whitfield@ajaxbuilding.com")
+    return _client(app, "sam.whitfield@ajax.example")
 
 
 @pytest.fixture(scope="session")

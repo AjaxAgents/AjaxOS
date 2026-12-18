@@ -23,6 +23,7 @@ from datetime import UTC, date, datetime, time, timedelta
 
 from sqlmodel import Session, select
 
+from ..config import DEMO_EMAIL_DOMAIN
 from ..models import (
     AHJ, RFI, Activity, ActivityLink, BillingPeriod, BudgetLine, ChangeOrder, Company, Contact, DailyLog, Delivery,
     Inspection, ManpowerEntry, Notification, Project, ProjectMember, Submittal, User, utcnow,
@@ -35,18 +36,44 @@ DEMO_PASSWORD = "AjaxOS2026!"
 # --------------------------------------------------------------------------- people
 
 DEMO_USERS = [
-    # email, name, title, role
-    ("alex.morgan@ajaxbuilding.com", "Alex Morgan", "Director of Operations", "admin"),
-    ("evelyn.carter@ajaxbuilding.com", "Evelyn Carter", "Vice President, Operations", "executive"),
-    ("priya.shah@ajaxbuilding.com", "Priya Shah", "Senior Project Manager", "project_manager"),
-    ("marcus.bell@ajaxbuilding.com", "Marcus Bell", "General Superintendent", "superintendent"),
-    ("dana.ruiz@ajaxbuilding.com", "Dana Ruiz", "Project Scheduler", "scheduler"),
-    ("sam.whitfield@ajaxbuilding.com", "Sam Whitfield", "Project Engineer", "viewer"),
+    # email, name, title, role. The domain is DEMO_EMAIL_DOMAIN ("ajax.example"): reserved for examples, so a demo
+    # account can never share an address with a real Ajax employee.
+    (f"alex.morgan@{DEMO_EMAIL_DOMAIN}", "Alex Morgan", "Director of Operations", "admin"),
+    (f"evelyn.carter@{DEMO_EMAIL_DOMAIN}", "Evelyn Carter", "Vice President, Operations", "executive"),
+    (f"priya.shah@{DEMO_EMAIL_DOMAIN}", "Priya Shah", "Senior Project Manager", "project_manager"),
+    (f"marcus.bell@{DEMO_EMAIL_DOMAIN}", "Marcus Bell", "General Superintendent", "superintendent"),
+    (f"dana.ruiz@{DEMO_EMAIL_DOMAIN}", "Dana Ruiz", "Project Scheduler", "scheduler"),
+    (f"sam.whitfield@{DEMO_EMAIL_DOMAIN}", "Sam Whitfield", "Project Engineer", "viewer"),
 ]
 
 # Someone from outside the company (an owner's rep on one project): shows that CMiC data stays hidden
 # from anyone without a company email, whatever their role.
 DEMO_GUEST = ("jordan.lee@harborpoint-owner.example.com", "Jordan Lee", "Owner's Representative (outside company)", "viewer")
+
+# Demo databases made before December 2026 used the company's real domain for the demo people. move_demo_emails
+# renames them, so old browser previews and demo servers keep working.
+LEGACY_DEMO_DOMAIN = "ajaxbuilding.com"
+
+
+def demo_emails() -> set[str]:
+    """Every address a demo account has ever had (today's and the legacy ones): the test for 'is this a demo person?'."""
+    now = {e for e, *_ in DEMO_USERS} | {DEMO_GUEST[0]}
+    return now | {e.replace(f"@{DEMO_EMAIL_DOMAIN}", f"@{LEGACY_DEMO_DOMAIN}") for e, *_ in DEMO_USERS}
+
+
+def move_demo_emails(db: Session) -> int:
+    """Rename demo accounts still on the legacy domain to DEMO_EMAIL_DOMAIN. Returns how many it renamed."""
+    moved = 0
+    for email, *_ in DEMO_USERS:
+        old = email.replace(f"@{DEMO_EMAIL_DOMAIN}", f"@{LEGACY_DEMO_DOMAIN}")
+        u = db.exec(select(User).where(User.email == old)).first()
+        if u is not None and db.exec(select(User).where(User.email == email)).first() is None:
+            u.email = email
+            db.add(u)
+            moved += 1
+    db.commit()
+    return moved
+
 
 # trade -> (company, city)
 TRADES = {

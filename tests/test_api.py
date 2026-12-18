@@ -8,7 +8,7 @@ def test_login_required(app):
     c = TestClient(app)
     c.__enter__()
     assert c.get("/api/projects").status_code == 401
-    assert c.post("/api/auth/login", json={"email": "alex.morgan@ajaxbuilding.com", "password": "wrong"},
+    assert c.post("/api/auth/login", json={"email": "alex.morgan@ajax.example", "password": "wrong"},
                   headers={"X-AjaxOS": "1"}).status_code == 401
 
 

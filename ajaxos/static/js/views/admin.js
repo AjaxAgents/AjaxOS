@@ -6,7 +6,10 @@
 // connected, which AjaxOS tools it feeds, and which settings it still needs.
 // "Test" checks the credentials; "Sync now" pulls a project's records in.
 // Users & Permissions shows every person's role and a grid of what each role can
-// do in each tool (none / read / write / admin).
+// do in each tool (none / read / write / admin). "Add person" creates an account with
+// no password and shows a one-time setup code to hand over; the person chooses their
+// own password with it on the sign-in page. "New code" does the same for someone who
+// forgot theirs (their old password stops working).
 //
 // The CMiC data mart panel (Google BigQuery) shows the five read-only checks
 // (BQ-1..BQ-5, see connectors/bigquery.py), the field map, and a table browser.
@@ -18,6 +21,7 @@ import { html, mount, raw, timeAgo } from '../core/dom.js';
 import { state, tool } from '../core/store.js';
 import { pageHead } from '../shell/page.js';
 import { icon } from '../ui/icons.js';
+import { formModal } from '../ui/form.js';
 import { openDrawer, openModal, toast } from '../ui/overlay.js';
 import { DataTable } from '../ui/table.js';
 
@@ -171,7 +175,7 @@ export async function renderUsers(ctx) {
   mount(ctx.main, html`<div class="page">
     ${pageHead(ctx, { title: 'Users & Permissions', crumbs: [['Ajax Building Company', '#/portfolio']],
       actions: html`<button class="btn" data-uc="Microsoft Entra ID single sign-on" data-uc-note="Sign in with Ajax Microsoft 365 accounts and map Entra groups to AjaxOS roles.">${raw(icon('shield-check', 16))}Single sign-on</button>
-        <button class="btn btn-primary" data-uc="Invite a user">${raw(icon('plus', 16))}Invite user</button>` })}
+        <button class="btn btn-primary" data-act="add-person">${raw(icon('plus', 16))}Add person</button>` })}
     <div data-slot="users"></div>
     <section class="panel" style="margin-top:14px"><div class="panel-head">${raw(icon('shield-check', 17))}<h3>What each role can do</h3>
       <span class="small muted right">R = read, W = write, A = admin. Set in ajaxos/registry.py.</span></div>
@@ -183,7 +187,7 @@ export async function renderUsers(ctx) {
     <section class="panel" style="margin-top:14px"><div class="panel-head">${raw(icon('history', 17))}<h3>Audit trail</h3><span class="small muted right">Every change anyone makes in AjaxOS</span></div><div data-slot="audit"></div></section>
   </div>`);
   const page = ctx.main.querySelector('.page');
-  new DataTable(page.querySelector('[data-slot=users]'), {
+  const people = new DataTable(page.querySelector('[data-slot=users]'), {
     id: 'users', rows: u.users, searchPlaceholder: 'Search people',
     columns: [
       { key: 'name', label: 'Name', render: (x) => html`<div class="row"><span class="avatar" style="width:26px;height:26px;font-size:11px;box-shadow:none">${x.initials}</span><b>${x.name}</b></div>` },
@@ -194,7 +198,57 @@ export async function renderUsers(ctx) {
         render: (x) => html`<div class="row" style="gap:8px"><select class="select input-sm" data-cmic="${x.id}" style="width:150px" aria-label="CMiC data access for ${x.name}">
           ${[['auto', 'By email domain'], ['always', 'Always'], ['never', 'Never']].map(([v, l]) => html`<option value="${v}" ${v === x.cmic_access ? 'selected' : ''}>${l}</option>`)}</select>
           ${x.cmic_ok ? html`<span class="pill pill-ok plain">Can see</span>` : html`<span class="pill plain">Blocked</span>`}</div>` },
+      { key: 'password_set', label: 'Sign-in', filter: true, value: (x) => (x.password_set ? 'Active' : x.setup_pending ? 'Code given' : 'No password'),
+        render: (x) => html`<div class="row" style="gap:8px">${x.password_set ? html`<span class="pill pill-ok plain">Active</span>`
+          : x.setup_pending ? html`<span class="pill pill-warn plain" title="Code works until ${new Date(x.setup_expires_at).toLocaleDateString()}">Code given</span>`
+            : html`<span class="pill plain">No password</span>`}
+          ${x.id === state.user.id ? '' : html`<button class="btn btn-ghost btn-sm" data-code="${x.id}" title="Give ${x.name} a new one-time setup code (their current password stops working)">${raw(icon('rotate-ccw', 14))}New code</button>`}</div>` },
     ],
+  });
+  // Show a setup code once, with a copy button and what to tell the person. AjaxOS keeps no copy of the code.
+  const showCode = (person, code) => openModal({
+    title: `Setup code for ${person.name}`,
+    body: html`<p>Give this code to ${person.name} (${person.email}). On the AjaxOS sign-in page they choose <b>First time here? Use a setup code</b>, then enter their email, this code and a new password.</p>
+      <div class="row" style="gap:10px;margin:14px 0"><code style="font-size:22px;letter-spacing:.12em;padding:8px 12px;border-radius:8px;background:var(--surface-2)">${code}</code>
+        <button class="btn" data-copy>${raw(icon('copy', 15))}Copy</button></div>
+      <p class="small muted">It works once and expires ${new Date(person.setup_expires_at).toLocaleDateString()}. AjaxOS doesn't keep a copy, so this is the only time you'll see it.</p>`,
+    actions: [{ label: 'Done', kind: 'primary' }],
+  }).root.querySelector('[data-copy]').addEventListener('click', async (e) => {
+    try { await navigator.clipboard.writeText(code); toast('Copied', 'ok'); } catch { e.target.closest('.modal').querySelector('code').focus(); }
+  });
+  // Put a changed or new person into the table without reloading the page.
+  const upsert = (person) => {
+    const i = u.users.findIndex((x) => x.id === person.id);
+    if (i >= 0) u.users[i] = person; else u.users.push(person);
+    people.setRows(u.users);
+  };
+  page.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-act=add-person]')) {
+      formModal({
+        title: 'Add a person', submitLabel: 'Add and show setup code',
+        intro: html`<p class="muted small">They get no password. You'll see a one-time setup code to give them; they use it to choose their own.</p>`,
+        fields: [
+          { name: 'name', label: 'Name', required: true },
+          { name: 'email', label: 'Email', type: 'email', required: true, placeholder: 'name@ajaxbuilding.com' },
+          { name: 'title', label: 'Job title' },
+          { name: 'role', label: 'Role', type: 'select', value: 'viewer', options: u.roles.map((r) => [r.id, r.label]) },
+        ],
+        onSubmit: async (v) => { const r = await api.post('/api/users', v); upsert(r.user); showCode(r.user, r.setup_code); },
+      });
+      return;
+    }
+    const b = e.target.closest('[data-code]');
+    if (!b) return;
+    const person = u.users.find((x) => x.id === Number(b.dataset.code));
+    openModal({
+      title: `New setup code for ${person.name}?`,
+      body: html`<p>${person.password_set ? html`Their current password stops working and they're signed out everywhere. ` : ''}You'll see a one-time code to give them, valid for 7 days.</p>`,
+      actions: [{ label: 'Cancel', kind: 'ghost' }, {
+        label: 'Make new code', kind: 'primary', onClick: async () => {
+          try { const r = await api.post(`/api/users/${person.id}/setup-code`); upsert(r.user); showCode(r.user, r.setup_code); } catch (err) { toast(err.message, 'crit'); }
+        },
+      }],
+    });
   });
   page.addEventListener('change', async (e) => {
     const s = e.target.closest('[data-role]');

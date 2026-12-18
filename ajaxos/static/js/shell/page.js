@@ -13,7 +13,7 @@
 import { html, raw } from '../core/dom.js';
 import { state, tool } from '../core/store.js';
 import { icon } from '../ui/icons.js';
-import { sourceLabel } from './shell.js';
+import { noProjectsText, sourceLabel } from './shell.js';
 
 /**
  * ctx: the page context from app.js (has .project and .toolId).
@@ -50,6 +50,12 @@ export function tabs(list, current) {
 /** A 'Loading...' spinner page while a tool fetches its data. */
 export function loading(label = 'Loading') {
   return html`<div class="page"><div class="row" style="padding:40px;justify-content:center;gap:12px;color:var(--muted)"><div class="spinner"></div>${label}…</div></div>`;
+}
+
+/** The page for a project tool when there are no projects to open it on (a new live site, or not on a team yet). */
+export function noProjects() {
+  return html`<div class="page"><div class="panel"><div class="empty">${raw(icon('building-2', 28))}
+    <b>No projects yet</b><div>${noProjectsText()}</div></div></div></div>`;
 }
 
 /** A friendly 'This page couldn't load' box with the reason and a Reload button. */

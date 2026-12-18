@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Keep the AjaxOS site under a monthly budget: email warnings, and switch the site OFF before the budget runs out.
+#
+# ELI5: Azure budgets only send emails - they never stop anything by themselves. So this adds a small "off switch":
+#   - a monthly budget on the AjaxOS resource group (default $15) that emails you at 50%, and when the month looks
+#     like it will go over;
+#   - at STOP_AT percent (default 80%, $12) the budget also rings an "action group", which calls a tiny Logic App
+#     that STOPS the container app. A stopped app costs nothing and shows no website;
+#   - a second Logic App starts it again at the start of each month (00:10 UTC on the 1st), when the budget resets.
+# The Logic Apps may only stop/start this one app (a custom role with just those two permissions), nothing else.
+# Azure's cost figures run 8-24 hours behind, which is why it stops at 80% and not 100%: the gap covers the delay.
+#
+# Run once in Azure Cloud Shell (safe to run again: everything is "create or update"):
+#   bash spend-cap.sh                      # $15 a month, stop at 80%
+#   LIMIT=25 STOP_AT=70 bash spend-cap.sh  # other numbers
+#   bash spend-cap.sh --test               # also flip the switch once (stop, then start) to prove it works
+# To keep the site off for good, disable the "ajaxos-start" Logic App in the portal.
+set -euo pipefail
+
+RG="${RG:-AjaxOS}"
+APP="${APP:-ajaxos}"
+LIMIT="${LIMIT:-15}"
+STOP_AT="${STOP_AT:-80}"
+ROLE="AjaxOS site switch"
+ARM="https://management.azure.com"
+
+SUB_ID=$(az account show --query id --output tsv)
+EMAIL="${EMAIL:-$(az account show --query user.name --output tsv)}"
+LOCATION=$(az group show --name "$RG" --query location --output tsv)
+RG_ID="/subscriptions/$SUB_ID/resourceGroups/$RG"
+APP_ID="$RG_ID/providers/Microsoft.App/containerApps/$APP"
+az resource show --ids "$APP_ID" --output none  # stop here if the app isn't there yet
+# The newest non-preview Container Apps API version (it has the start and stop actions).
+APP_API=$(az provider show --namespace Microsoft.App \
+  --query "resourceTypes[?resourceType=='containerApps'] | [0].apiVersions | [?!contains(@, 'preview')] | [0]" --output tsv)
+
+echo "1/5  Switching on Logic Apps and alerts..."
+for ns in Microsoft.Logic Microsoft.Insights Microsoft.Consumption; do
+  az provider register --namespace "$ns" --wait --only-show-errors
+done
+
+echo "2/5  A role that can only start and stop container apps in $RG..."
+ROLE_JSON=$(cat <<JSON
+{"Name": "$ROLE", "IsCustom": true,
+ "Description": "Start and stop the AjaxOS container app (used by the AjaxOS spend cap). Nothing else.",
+ "Actions": ["Microsoft.App/containerApps/read", "Microsoft.App/containerApps/stop/action", "Microsoft.App/containerApps/start/action"],
+ "NotActions": [], "AssignableScopes": ["$RG_ID"]}
+JSON
+)
+az role definition list --custom-role-only true --name "$ROLE" --query "[0].id" --output tsv | grep -q . \
+  || az role definition create --role-definition "$ROLE_JSON" --output none
+
+# make_switch <workflow name> <trigger json> <stop|start>: a Logic App that calls the app's stop or start action.
+make_switch() {
+  local body
+  body=$(cat <<JSON
+{"location": "$LOCATION", "identity": {"type": "SystemAssigned"},
+ "properties": {"state": "Enabled", "definition": {
+   "\$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+   "contentVersion": "1.0.0.0",
+   "triggers": $2,
+   "actions": {"$3_site": {"type": "Http", "runAfter": {}, "operationOptions": "DisableAsyncPattern",
+     "inputs": {"method": "POST", "uri": "$ARM$APP_ID/$3?api-version=$APP_API",
+                "authentication": {"type": "ManagedServiceIdentity", "audience": "$ARM/"}}}},
+   "outputs": {}}}}
+JSON
+)
+  az rest --method put --url "$ARM$RG_ID/providers/Microsoft.Logic/workflows/$1?api-version=2019-05-01" \
+    --body "$body" --query identity.principalId --output tsv
+}
+
+# allow <principal id>: give a Logic App's identity the switch role on the app (retrying while Azure catches up).
+allow() {
+  for _ in $(seq 1 24); do
+    if az role assignment list --assignee "$1" --scope "$APP_ID" --role "$ROLE" --query "[0].id" --output tsv 2>/dev/null | grep -q .; then
+      return 0
+    fi
+    az role assignment create --assignee-object-id "$1" --assignee-principal-type ServicePrincipal \
+      --role "$ROLE" --scope "$APP_ID" --output none 2>/dev/null && return 0
+    sleep 10
+  done
+  echo "Could not give the Logic App its role. Run this script again in a few minutes." >&2
+  return 1
+}
+
+echo "3/5  The off switch (ajaxos-stop) and the monthly on switch (ajaxos-start)..."
+STOP_PID=$(make_switch ajaxos-stop '{"budget_alert": {"type": "Request", "kind": "Http", "inputs": {"schema": {}}}}' stop)
+FIRST_OF_NEXT=$(date -u -d "$(date -u +%Y-%m-01) +1 month" +%Y-%m-01T00:10:00Z)
+START_PID=$(make_switch ajaxos-start "{\"first_of_month\": {\"type\": \"Recurrence\", \"recurrence\": {\"frequency\": \"Month\", \"interval\": 1, \"startTime\": \"$FIRST_OF_NEXT\", \"timeZone\": \"UTC\"}}}" start)
+allow "$STOP_PID"
+allow "$START_PID"
+STOP_WF="$RG_ID/providers/Microsoft.Logic/workflows/ajaxos-stop"
+CALLBACK=$(az rest --method post --url "$ARM$STOP_WF/triggers/budget_alert/listCallbackUrl?api-version=2019-05-01" --query value --output tsv)
+
+echo "4/5  The action group the budget rings (ajaxos-spend-cap)..."
+AG_BODY=$(cat <<JSON
+{"location": "Global", "properties": {"groupShortName": "ajaxoscap", "enabled": true,
+  "logicAppReceivers": [{"name": "stop-site", "resourceId": "$STOP_WF", "callbackUrl": "$CALLBACK", "useCommonAlertSchema": false}]}}
+JSON
+)
+AG_ID=$(az rest --method put --url "$ARM$RG_ID/providers/Microsoft.Insights/actionGroups/ajaxos-spend-cap?api-version=2023-01-01" \
+  --body "$AG_BODY" --query id --output tsv)
+
+echo "5/5  The monthly budget: \$$LIMIT, email at 50% and on a forecast overrun, site off at $STOP_AT%..."
+START=$(date -u +%Y-%m-01T00:00:00Z)
+END=$(date -u -d "$(date -u +%Y-%m-01) +10 years" +%Y-%m-01T00:00:00Z)
+TO="\"contactEmails\": [\"$EMAIL\"], \"contactRoles\": [\"Owner\"]"
+BUDGET=$(cat <<JSON
+{"properties": {"category": "Cost", "amount": $LIMIT, "timeGrain": "Monthly",
+  "timePeriod": {"startDate": "$START", "endDate": "$END"},
+  "notifications": {
+    "warn_at_50": {"enabled": true, "operator": "GreaterThanOrEqualTo", "threshold": 50, "thresholdType": "Actual", $TO},
+    "site_off_at_$STOP_AT": {"enabled": true, "operator": "GreaterThanOrEqualTo", "threshold": $STOP_AT, "thresholdType": "Actual", $TO,
+                     "contactGroups": ["$AG_ID"]},
+    "forecast_over_100": {"enabled": true, "operator": "GreaterThanOrEqualTo", "threshold": 100, "thresholdType": "Forecasted", $TO}}}}
+JSON
+)
+az rest --method put --url "$ARM$RG_ID/providers/Microsoft.Consumption/budgets/ajaxos-monthly?api-version=2023-05-01" \
+  --body "$BUDGET" --output none
+
+echo
+echo "Done. Budget 'ajaxos-monthly' on $RG: \$$LIMIT a month. Emails go to $EMAIL and the subscription owners."
+echo "At $STOP_AT% the site switches itself off; it switches back on at 00:10 UTC on the 1st of each month."
+
+if [ "${1:-}" = "--test" ]; then
+  state() { az containerapp show --name "$APP" --resource-group "$RG" --query properties.runningStatus --output tsv; }
+  echo
+  echo "Test: pressing the off switch the way the budget would..."
+  curl -fsS -X POST -H "Content-Type: application/json" -d '{}' "$CALLBACK" >/dev/null
+  for _ in $(seq 1 30); do s=$(state); [ "$s" = "Stopped" ] && break; sleep 5; done
+  echo "  app is now: $(state)"
+  echo "Test: pressing the monthly on switch..."
+  az rest --method post --url "$ARM$RG_ID/providers/Microsoft.Logic/workflows/ajaxos-start/triggers/first_of_month/run?api-version=2019-05-01" --output none
+  for _ in $(seq 1 30); do s=$(state); [ "$s" = "Running" ] && break; sleep 5; done
+  echo "  app is now: $(state)"
+fi

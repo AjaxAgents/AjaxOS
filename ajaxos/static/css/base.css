@@ -4,6 +4,8 @@
    ========================================================================== */
 
 *, *::before, *::after { box-sizing: border-box; }
+/* The hidden attribute always wins, even over classes that set display (e.g. a .field switched off on the sign-in page). */
+[hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
   margin: 0;

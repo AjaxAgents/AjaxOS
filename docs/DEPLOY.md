@@ -63,10 +63,30 @@ One-time setup (Azure owner, ~2 minutes):
    Container Apps environment and the app (`deploy/azure/provision.sh`, `deploy/azure/containerapp.yaml`) and
    prints the site's address in the run summary.
 
-The sign-in cookie key is generated inside the first deployment and kept only as an Azure secret. The demo
-accounts are on the sign-in page, so keep the address to yourselves or put Microsoft sign-in in front
-(Container App -> Authentication -> Microsoft). This is for fictional demo data: real CMiC/BigQuery
-credentials belong in the company's Azure (section 2).
+The sign-in cookie key is generated inside the first deployment and kept only as an Azure secret. A new site
+starts in demo mode with the demo accounts on the sign-in page. This is for fictional demo data: real
+CMiC/BigQuery credentials belong in the company's Azure (section 2).
+
+**Going live (no demo data).** In Cloud Shell:
+`curl -fsSLO https://raw.githubusercontent.com/AjaxAgents/AjaxOS/main/deploy/azure/go-live.sh && bash go-live.sh you@ajaxbuilding.com`.
+It turns demo mode off, points the app at a fresh database file (`/data/ajaxos-live.db`; the demo file stays
+untouched), makes the given emails administrators, and stores a one-time setup code as the Azure secret
+`setup-code` without printing it. Read the code yourself with
+`az containerapp secret show -n ajaxos -g AjaxOS --secret-name setup-code --query value -o tsv`, then on the sign-in
+page choose "First time here? Use a setup code". After that, add people on Users & Permissions: each gets their own
+one-time code (7 days). Tools whose system isn't connected show "to be implemented" until it is.
+
+**Spend cap.** Azure budgets only send emails, so
+`curl -fsSLO https://raw.githubusercontent.com/AjaxAgents/AjaxOS/main/deploy/azure/spend-cap.sh && bash spend-cap.sh --test`
+adds a monthly budget on the `AjaxOS` resource group ($15 by default; `LIMIT=` to change) that emails at 50% and on
+a forecast overrun, and at 80% calls a Logic App that **stops** the container app (a stopped app costs nothing).
+Another Logic App starts it again at 00:10 UTC on the 1st. Both may only start/stop that one app (custom role
+"AjaxOS site switch"). Azure's cost data lags 8-24 hours, hence 80% rather than 100%. `--test` flips the switch
+once to prove it. While the app is stopped, deploys skip it instead of starting it (provision.sh).
+
+Rough cost at 0.5 vCPU / 1 GiB, East US, pay-as-you-go: the monthly free grant (180,000 vCPU-seconds, 360,000
+GiB-seconds, 2 million requests) covers about 100 hours awake; after that about $0.054 per awake hour, so roughly
+$34 if it never slept. It sleeps after a few idle minutes. Storage for the database is a few cents.
 
 ## 3. GitHub Codespaces (developers)
 
