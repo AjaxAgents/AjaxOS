@@ -39,6 +39,18 @@ def _load_dotenv() -> None:
 _load_dotenv()
 
 
+SQLITE_JOURNAL_MODES = ("WAL", "DELETE", "TRUNCATE", "PERSIST", "MEMORY")
+
+
+def _journal_mode(value: str) -> str:
+    """The SQLite journal mode from AJAXOS_SQLITE_JOURNAL, refusing anything that isn't one of SQLite's own modes
+    (it goes into a PRAGMA, so only known words may pass)."""
+    mode = value.strip().upper()
+    if mode not in SQLITE_JOURNAL_MODES:
+        raise ValueError(f"AJAXOS_SQLITE_JOURNAL must be one of {', '.join(SQLITE_JOURNAL_MODES)} (got {value!r}).")
+    return mode
+
+
 def _flag(name: str, default: bool) -> bool:
     """Read an on/off setting. "1", "true", "yes" and "on" all mean on."""
     raw = os.environ.get(name)
@@ -58,6 +70,9 @@ class Settings:
             "AJAXOS_DATABASE_URL", f"sqlite:///{(REPO_DIR / 'data' / 'ajaxos.db').as_posix()}"
         )
     )
+    # How SQLite keeps its journal. WAL (write-ahead log) is fastest on a normal disk, but it needs shared memory,
+    # which network drives (an Azure Files share) can't provide; there use DELETE. Only SQLite's own modes are allowed.
+    sqlite_journal: str = field(default_factory=lambda: _journal_mode(os.environ.get("AJAXOS_SQLITE_JOURNAL", "WAL")))
     # Secret used to sign login cookies. If none is configured we invent one each
     # start-up, which simply means everyone has to sign in again after a restart.
     secret_key: str = field(default_factory=lambda: os.environ.get("AJAXOS_SECRET_KEY") or secrets.token_urlsafe(32))

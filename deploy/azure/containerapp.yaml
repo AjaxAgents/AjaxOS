@@ -1,0 +1,58 @@
+# The AjaxOS container app, as Azure Container Apps should run it. Used once, the first time provision.sh creates it.
+#
+# ELI5: the recipe for the box that runs AjaxOS in Azure: which image, how much computer (half a CPU, 1 GB),
+# its settings, and a network drive (Azure Files) mounted at /data so the database survives restarts.
+# Exactly one copy runs at most (SQLite wants a single writer), and none while nobody's using it (it wakes on
+# the first visit). The __WORDS__ are filled in by provision.sh; the session key is made fresh and never stored here.
+location: __LOCATION__
+properties:
+  managedEnvironmentId: __ENVIRONMENT_ID__
+  configuration:
+    activeRevisionsMode: Single
+    ingress:
+      external: true
+      targetPort: 8000
+      transport: auto
+      allowInsecure: false
+    secrets:
+      - name: session-key
+        value: __SESSION_KEY__
+  template:
+    containers:
+      - name: ajaxos
+        image: __IMAGE__
+        resources:
+          cpu: 0.5
+          memory: 1Gi
+        env:
+          - name: AJAXOS_SECRET_KEY
+            secretRef: session-key
+          - name: AJAXOS_SECURE_COOKIES
+            value: "1"
+          - name: AJAXOS_DEMO_MODE
+            value: "1"
+          - name: AJAXOS_DATABASE_URL
+            value: sqlite:////data/ajaxos.db
+          - name: AJAXOS_SQLITE_JOURNAL
+            value: DELETE
+        volumeMounts:
+          - volumeName: data
+            mountPath: /data
+        probes:
+          - type: Startup
+            httpGet:
+              path: /api/health
+              port: 8000
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            failureThreshold: 30
+    scale:
+      minReplicas: 0
+      maxReplicas: 1
+    volumes:
+      - name: data
+        storageType: AzureFile
+        storageName: ajaxosdata
+        # nobrl: SQLite's file locks stay inside the container (the share can't do byte-range locks);
+        # uid/gid 1000 is the "ajaxos" user the Dockerfile runs as.
+        mountOptions: dir_mode=0770,file_mode=0660,uid=1000,gid=1000,mfsymlinks,nobrl,cache=strict

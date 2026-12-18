@@ -40,6 +40,33 @@ no OpenSSL; demo accounts only), printing and connectors are unavailable.
 
 Any Docker host works the same way: `docker run -p 8000:8000 -e AJAXOS_SECRET_KEY=... ajaxos`.
 
+## 2b. Azure Container Apps, deployed by GitHub (small demo site)
+
+What runs the demo today. Every change merged to `main` is tested, packed into a container image on
+GitHub's registry (`ghcr.io/ajaxagents/ajaxos`, public like the repo) and put live by
+`.github/workflows/azure.yml`. Scales to zero when idle, so a demo costs close to nothing; the first visit
+after a quiet spell takes ~20-40 seconds to wake. The SQLite database sits on an Azure Files share mounted at
+`/data` (journal mode DELETE, `nobrl` mount option), so it survives restarts and new versions. At most one
+copy runs, because SQLite wants a single writer.
+
+One-time setup (Azure owner, ~2 minutes):
+
+1. In the Azure portal open Cloud Shell (Bash) and run
+   `curl -fsSLO https://raw.githubusercontent.com/AjaxAgents/AjaxOS/main/deploy/azure/setup-access.sh && bash setup-access.sh`.
+   It switches on Container Apps, creates the `AjaxOS` resource group (East US 2) and a managed identity that
+   GitHub may sign in as **only from main of AjaxAgents/AjaxOS** (OIDC, no password), with Contributor on that
+   resource group only. It prints three IDs.
+2. In GitHub: Settings -> Secrets and variables -> Actions: secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
+   `AZURE_SUBSCRIPTION_ID` (the printed IDs) and the variable `AZURE_DEPLOY` = `on`.
+3. Run the "Deploy to Azure" workflow (or merge anything). The first run creates the storage account, the
+   Container Apps environment and the app (`deploy/azure/provision.sh`, `deploy/azure/containerapp.yaml`) and
+   prints the site's address in the run summary.
+
+The sign-in cookie key is generated inside the first deployment and kept only as an Azure secret. The demo
+accounts are on the sign-in page, so keep the address to yourselves or put Microsoft sign-in in front
+(Container App -> Authentication -> Microsoft). This is for fictional demo data: real CMiC/BigQuery
+credentials belong in the company's Azure (section 2).
+
 ## 3. GitHub Codespaces (developers)
 
 Open the repository on GitHub -> Code -> Codespaces -> Create, then run `python -m ajaxos --host 0.0.0.0`;

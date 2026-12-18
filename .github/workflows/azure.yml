@@ -1,0 +1,75 @@
+# Ship AjaxOS to Azure Container Apps after every change to main.
+#
+# ELI5: when main changes, GitHub (1) runs the tests, (2) packs AjaxOS into a container image and stores it in
+# GitHub's own registry (ghcr.io, public like the repo, so Azure can fetch it without a password), then
+# (3) signs in to Azure as the robot identity made by deploy/azure/setup-access.sh - no stored password, GitHub
+# proves who it is with a signed token - and runs deploy/azure/provision.sh to put the new image live.
+# Step 3 only runs once the repository variable AZURE_DEPLOY is "on" and the three AZURE_* secrets are set.
+name: Deploy to Azure
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azure-deploy
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/ajaxagents/ajaxos
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ env.IMAGE }}:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - name: Tests (nothing ships if they fail)
+        run: python -m pytest -q
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: image
+    if: vars.AZURE_DEPLOY == 'on'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Create what's missing and put the new image live
+        run: bash deploy/azure/provision.sh "${{ needs.image.outputs.image }}"

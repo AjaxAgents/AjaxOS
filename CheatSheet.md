@@ -107,6 +107,7 @@ This file is generated. To change it, edit the chapters in [docs/cheatsheet](doc
 - [Tests, scripts and shipping](#tests-scripts-and-shipping): the automatic checks, the build pipeline, and how changes are shipped
   - [Tests](#tests)
   - [Shipping a change](#shipping-a-change)
+  - [The demo site on Azure](#the-demo-site-on-azure)
   - [Helper scripts](#helper-scripts)
 - [Tools on the way](#tools-on-the-way): the tools that are planned but not built yet, and the hazard tape
 - [Every business rule by ID](#every-business-rule-by-id): every business rule ID in one table, with where it lives
@@ -197,7 +198,7 @@ Every page in AjaxOS follows this same path. Learn it once and you can follow an
 
 | Folder | What's in it |
 | --- | --- |
-| `ajaxos/` | The server: [settings](ajaxos/config.py#L50-L122), [the data model](ajaxos/models.py), [who may use what](ajaxos/registry.py), [sign-in and permissions](ajaxos/security.py) |
+| `ajaxos/` | The server: [settings](ajaxos/config.py#L62-L137), [the data model](ajaxos/models.py), [who may use what](ajaxos/registry.py), [sign-in and permissions](ajaxos/security.py) |
 | `ajaxos/api/` | One file of routes per area, like [field.py](ajaxos/api/field.py) for daily logs, deliveries and inspections |
 | `ajaxos/services/` | The business rules, kept apart from the routes so they can be tested on their own, like [the delivery rules](ajaxos/services/deliveries.py#L57-L137) |
 | `ajaxos/connectors/` | Talking to Procore, P6, Outbuild and CMiC |
@@ -238,7 +239,7 @@ can't install anything use [the browser preview](#the-browser-preview).
 
 ### Settings
 
-Every knob lives in one place: [Settings](ajaxos/config.py#L50-L122). Each setting is read from an
+Every knob lives in one place: [Settings](ajaxos/config.py#L62-L137). Each setting is read from an
 **environment variable** (a value the computer hands the program when it starts), with a safe default. A local
 `.env` file can hold them during development: [_load_dotenv](ajaxos/config.py#L22-L36) reads it, and
 [.env.example](.env.example) lists every one with a comment. Nothing secret is ever written into the code, and
@@ -333,7 +334,7 @@ CMiC data comes from the company's data mart, and the connection to it sees ever
 The lock sits on top of the role: [user_permission](ajaxos/registry.py#L195-L201) gives "none" when the
 lock is shut, whatever the role says. When the role would allow it but the email doesn't, the guard says so
 plainly ("CMiC data is only for people signed in with an Ajax company email"). The approved domains come from
-the `AJAXOS_CMIC_EMAIL_DOMAINS` [setting](ajaxos/config.py#L50-L122).
+the `AJAXOS_CMIC_EMAIL_DOMAINS` [setting](ajaxos/config.py#L62-L137).
 
 ### Money is hidden from roles without Budget
 
@@ -1025,7 +1026,7 @@ them are listed in one dictionary, [CONNECTORS](ajaxos/connectors/__init__.py#L1
 - [run_sync](ajaxos/connectors/base.py#L83-L100) wraps every sync: it records the attempt as a
   [SyncRun](ajaxos/models.py#L407-L417) and makes sure one failure can never crash the app.
 
-Credentials come only from [the settings](ajaxos/config.py#L50-L122), never from the code.
+Credentials come only from [the settings](ajaxos/config.py#L62-L137), never from the code.
 
 ### The connectors
 
@@ -1238,6 +1239,20 @@ Work happens on a branch, then a pull request, then the tests must pass, then it
 [CI workflow](.github/workflows/ci.yml) runs the tests on GitHub for every pull request. IT deploys the server as a container
 from the [Dockerfile](Dockerfile) (see [DEPLOY.md](docs/DEPLOY.md)).
 
+### The demo site on Azure
+
+The [deploy workflow](.github/workflows/azure.yml) runs after every change to main: it runs the tests, packs AjaxOS into a
+container image (the same [Dockerfile](Dockerfile) IT would use) and, once Azure is connected, puts it live on Azure
+Container Apps with [provision.sh](deploy/azure/provision.sh). The first time, that script builds everything the app needs:
+a storage share for the database, the Container Apps environment and the app itself from
+[containerapp.yaml](deploy/azure/containerapp.yaml). After that it only swaps in the new image.
+
+GitHub signs in to Azure as a "robot" identity made once by [setup-access.sh](deploy/azure/setup-access.sh). There is no
+password: GitHub proves the request comes from the main branch of this repository, and the robot may only touch the AjaxOS
+resource group. The database is a file on a network share, which can't do the fast "write-ahead" journal, so the app is told to
+use the plain one through the [sqlite_journal setting](ajaxos/config.py#L45-L51). The step-by-step guide is in
+[DEPLOY.md](docs/DEPLOY.md).
+
 ### Helper scripts
 
 - [build_preview.py](scripts/build_preview.py#L118-L188) builds the [browser preview](#the-browser-preview).
@@ -1331,6 +1346,7 @@ What each file is for, in its own words (the comment at the top of the file).
 | File | What it's for |
 | --- | --- |
 | [.env.example](.env.example) | Copy this file to .env (next to README.md) and fill in what you need. .env is git-ignored. NEVER commit real credentials - this repository is public. |
+| [.github/workflows/azure.yml](.github/workflows/azure.yml) | Ship AjaxOS to Azure Container Apps after every change to main. when main changes, GitHub (1) runs the tests, (2) packs AjaxOS into a container image and stores it in GitHub's own registry (ghcr.io, public like the repo, so Azure can fetch it without a password), then (3) signs in to Azure as the robot identity made by deploy/azure/setup-access.sh - no stored password, GitHub proves who it is with a signed token - and runs deploy/azure/provision.sh to put the new image live. Step 3 only runs once the repository variable AZURE_DEPLOY is "on" and the three AZURE_* secrets are set. |
 | [CLAUDE.md](CLAUDE.md) | Read this before changing anything. Several people (and several Claude sessions) work in this repo at once; these rules keep the code readable and the pieces fitting together. Product overview: README.md. How it fits together: docs/ARCHITECTURE.md. Look and feel: docs/DESIGN.md. What's next: docs/ROADMAP.md. |
 | [Dockerfile](Dockerfile) | AjaxOS server image - for Azure App Service, Azure Container Apps, or any Docker host. ELI5: a sealed box with Python and AjaxOS inside. IT runs the box; nobody installs Python. docker build -t ajaxos . docker run -p 8000:8000 -e AJAXOS_SECRET_KEY=change-me ajaxos |
 | [README.md](README.md) | **One website for every Ajax Building Company project.** Schedule (Primavera P6 / Outbuild), submittals and RFIs (Procore), daily logs, deliveries, AHJ inspections and job cost (CMiC) in one place - cross-checked against each other, fast, and arranged the way each person wants. |
@@ -1419,6 +1435,9 @@ What each file is for, in its own words (the comment at the top of the file).
 | [ajaxos/static/js/views/submittal_health.js](ajaxos/static/js/views/submittal_health.js) | Submittal & RFI Health: which open submittals and RFIs threaten the work. every open submittal and RFI is lined up against the date the work it feeds needs it. The risk queue lists the ones in trouble - Critical first, soonest first - and says why (rule SRH-1..6, services/submittal_health.py). The health index is a quick 0-100 signal. Save a review each week or month to build the trend. "Import CSV" loads a job's own exports to test them (kept apart from the live Procore / P6 records). |
 | [ajaxos/static/js/views/submittals.js](ajaxos/static/js/views/submittals.js) | Submittals: the register, tied to the schedule. a submittal is the paperwork (product data, shop drawings, samples) a subcontractor sends for the architect's approval before buying or building something. Procore tracks WHERE each one is; AjaxOS also knows WHEN it's needed - because each submittal is linked to the schedule activity it feeds. So the register can warn "approval + 150-day lead time lands 12 days after the rooftop units are supposed to be set" long before anyone's standing on a roof waiting. |
 | [ajaxos/static/js/views/underbilling.js](ajaxos/static/js/views/underbilling.js) | Underbilling: the month-end Adjusted Underbillings schedule, from CMiC. "underbilled" means a job has cost more than we've billed the owner - we're carrying it on our own money. Each month CMiC's UNDERBILLING_CASHPOSITION export lists every job; this page builds the CFO's schedule from it with the BGI rules (services/underbilling_report.py): who's underbilled, by section, what changed since last month (from last month's stored export), and a data check that re-does every formula instead of trusting the file. Click a job to see each formula worked out and its AP split by category. Finance loads the month's export (.xlsx / .csv, or straight from BigQuery) and can download the whole report as Excel. |
+| [deploy/azure/containerapp.yaml](deploy/azure/containerapp.yaml) | The AjaxOS container app, as Azure Container Apps should run it. Used once, the first time provision.sh creates it. the recipe for the box that runs AjaxOS in Azure: which image, how much computer (half a CPU, 1 GB), its settings, and a network drive (Azure Files) mounted at /data so the database survives restarts. Exactly one copy runs at most (SQLite wants a single writer), and none while nobody's using it (it wakes on the first visit). The __WORDS__ are filled in by provision.sh; the session key is made fresh and never stored here. |
+| [deploy/azure/provision.sh](deploy/azure/provision.sh) | Put a new version of AjaxOS on Azure Container Apps, creating whatever is missing first. GitHub runs this after every change to main. The first time, it builds the whole home for AjaxOS in the AjaxOS resource group: a Container Apps environment (the neighbourhood), a storage account with a file share (the filing cabinet where the database lives), and the container app itself (the house). Every later time it only swaps in the new image. Everything is "create if missing", so running it twice is harmless. |
+| [deploy/azure/setup-access.sh](deploy/azure/setup-access.sh) | One-time Azure setup so GitHub can deploy AjaxOS. Run it once in Azure Cloud Shell (the >_ button in the portal). GitHub needs a key to your Azure to put new versions of AjaxOS there. This makes a "robot" identity (a user-assigned managed identity) that GitHub may act as, but only when the request really comes from the main branch of AjaxAgents/AjaxOS (GitHub proves that with a signed token, so there is no password to steal). The robot may only touch the AjaxOS resource group. It also switches on the Azure services the app uses. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Ajax's project information lives in several systems that don't talk to each other: Procore (submittals, RFIs, daily logs, directory), Primavera P6 or Outbuild (the CPM schedule) and CMiC (job cost, billing, cash). AjaxOS is a hub: **connectors** pull each system's records and translate them into **one shared data model**; **services** run fixed, tested rules on that model (CPM, underbilling, delivery booking, cross-system checks); a **JSON API** serves it, permission-checked; and a **single-page website** presents it the way each person wants. |
 | [docs/BIGQUERY.md](docs/BIGQUERY.md) | AjaxOS reads Ajax's CMiC data mart in BigQuery to fill the Budget, Change Orders, Billing & Cash, Underbilling and Status Report tools. It **only reads**. This page is for IT: how to set up the connection, and why AjaxOS can't change any data even if something goes wrong. |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Three ways, from "see it now" to "the company website". |
@@ -1694,8 +1713,9 @@ Every function, method and class, with the explanation written right above it in
 | Name | What it does |
 | --- | --- |
 | [`_load_dotenv()`](ajaxos/config.py#L22-L36) | Read KEY=value lines from a `.env` file into the environment, if one exists. |
-| [`_flag()`](ajaxos/config.py#L42-L47) | Read an on/off setting. "1", "true", "yes" and "on" all mean on. |
-| [`Settings`](ajaxos/config.py#L50-L122) | Every setting AjaxOS reads at start-up, each from an environment variable with a safe default (database, secret key, demo mode, connector credentials, BigQuery limits, company email domains). Nothing secret lives in the code. |
+| [`_journal_mode()`](ajaxos/config.py#L45-L51) | The SQLite journal mode from AJAXOS_SQLITE_JOURNAL, refusing anything that isn't one of SQLite's own modes (it goes into a PRAGMA, so only known words may pass). |
+| [`_flag()`](ajaxos/config.py#L54-L59) | Read an on/off setting. "1", "true", "yes" and "on" all mean on. |
+| [`Settings`](ajaxos/config.py#L62-L137) | Every setting AjaxOS reads at start-up, each from an environment variable with a safe default (database, secret key, demo mode, connector credentials, BigQuery limits, company email domains). Nothing secret lives in the code. |
 
 #### ajaxos/connectors/base.py
 
@@ -2583,6 +2603,7 @@ Every function, method and class, with the explanation written right above it in
 | [`test_search_finds_rfi_and_project()`](tests/test_api.py#L122-L125) | Checks that search finds rfi and project. |
 | [`test_money_is_redacted_for_roles_without_budget()`](tests/test_api.py#L128-L133) | Checks that money is redacted for roles without budget. |
 | [`test_cache_headers_keep_updates_consistent()`](tests/test_api.py#L136-L140) | Website files must be re-checked (no-cache) so an update never mixes old and new files; API answers aren't stored. |
+| [`test_sqlite_journal_setting_only_accepts_sqlite_modes()`](tests/test_api.py#L143-L150) | AJAXOS_SQLITE_JOURNAL goes into a PRAGMA, so only SQLite's own journal modes are accepted. |
 
 #### tests/test_bigquery.py
 

@@ -32,10 +32,10 @@ if _is_sqlite:
 
     @event.listens_for(engine, "connect")
     def _sqlite_pragmas(dbapi_conn, _record) -> None:  # pragma: no cover - tiny glue
-        """Turn on foreign keys and write-ahead logging (faster, safer SQLite)."""
+        """Turn on foreign keys and pick the journal mode (write-ahead logging by default; DELETE on network shares)."""
         cur = dbapi_conn.cursor()
         cur.execute("PRAGMA foreign_keys=ON")
-        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute(f"PRAGMA journal_mode={settings.sqlite_journal}")  # one of config.SQLITE_JOURNAL_MODES
         cur.close()
 
 

@@ -25,7 +25,7 @@ CODE_GLOBS = ("ajaxos/**/*.py", "ajaxos/static/js/**/*.js", "preview/*.py", "pre
 SKIP = frozenset({"ajaxos/static/js/ui/icons.js"})
 # Other files a chapter may point at as a whole (styles, pages, docs, build files). Never .env itself.
 OTHER_GLOBS = ("ajaxos/static/css/*.css", "ajaxos/static/index.html", "preview/index.html", "docs/*.md", "*.md", "Dockerfile",
-               ".env.example", ".github/workflows/*.yml", "pyproject.toml", "requirements*.txt", "start.bat", "start.sh")
+               ".env.example", ".github/workflows/*.yml", "deploy/azure/*", "pyproject.toml", "requirements*.txt", "start.bat", "start.sh")
 SOURCE_GLOBS = CODE_GLOBS + OTHER_GLOBS
 MAX_FILE_BYTES = 1_000_000
 
