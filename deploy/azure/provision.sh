@@ -70,7 +70,7 @@ fi
 echo "::endgroup::"
 
 FQDN=$(az containerapp show --name "$APP" --resource-group "$RG" --query properties.configuration.ingress.fqdn --output tsv)
-echo "AjaxOS is at https://$FQDN"
+echo "$APP is at https://$FQDN"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-  echo "### AjaxOS is live at https://$FQDN" >> "$GITHUB_STEP_SUMMARY"
+  echo "### $APP is live at https://$FQDN" >> "$GITHUB_STEP_SUMMARY"
 fi

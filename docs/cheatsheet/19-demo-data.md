@@ -40,6 +40,12 @@ add a project by hand ([addProjectDialog](@ajaxos/static/js/shell/shell.js:addPr
 least one system to cross-check, so it waits too, and Project Home shows a dash with what each figure waits for rather
 than zeros that look real ([waits](@ajaxos/static/js/views/home.js:waits)).
 
+**The Demo button.** A live site can still offer the demo, safely: the demo runs as a *separate* server with its own
+made-up database (on Azure, the `ajaxos-demo` app). The live site's `AJAXOS_DEMO_URL` setting points to it
+([demo_link](@ajaxos/api/auth.py:demo_link)), and the sign-in page then shows a **Demo** button that opens the demo site
+signed in as its administrator (a link ending `#/login?demo=admin`). Being "admin" there means admin over made-up
+projects only; nothing on the demo server can reach the live data.
+
 One more lock, **ACC-6**: demo data only ever goes into a demo database, meaning an empty one or one holding nobody but
 demo people ([is_demo_database](@ajaxos/services/accounts.py:is_demo_database)). So switching demo mode on by mistake
 over a live database adds nothing made-up next to real records.

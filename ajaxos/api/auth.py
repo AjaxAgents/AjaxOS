@@ -5,6 +5,7 @@ browser a cookie (see security.py). `/api/auth/me` lets the website ask "who is
 signed in?" whenever it loads. New people (and the first admin of a live site) use
 `/api/auth/setup` once: email + one-time setup code + the password they choose
 (rules in services/accounts.py). Too many wrong tries for one email and it has to wait.
+A live site can point to a separate demo site (`/api/auth/demo-link`) for its "Demo" button.
 """
 from __future__ import annotations
 
@@ -107,6 +108,13 @@ def logout(request: Request, response: Response, db: Session = Depends(get_sessi
 def me(user: User = Depends(current_user)) -> dict:
     """Who am I? The signed-in person's name, role and email, for the top bar."""
     return user_out(user)
+
+
+@router.get("/demo-link")
+def demo_link() -> dict:
+    """Where the separate demo site is (AJAXOS_DEMO_URL), for the sign-in page's Demo button. Empty when there's none,
+    or when this server is itself the demo (it has its own demo accounts)."""
+    return {"url": "" if settings.demo_mode else settings.demo_url}
 
 
 @router.get("/demo-accounts")

@@ -5,7 +5,7 @@
 #   - a monthly budget on the AjaxOS resource group (default $15) that emails you at 50%, and when the month looks
 #     like it will go over;
 #   - at STOP_AT percent (default 80%, $12) the budget also rings an "action group", which calls a tiny Logic App
-#     that STOPS the container app. A stopped app costs nothing and shows no website;
+#     that STOPS the container apps (the site, and the demo site if there is one). A stopped app costs nothing;
 #   - a second Logic App starts it again at the start of each month, when the budget resets (on the 1st at 00:10,
 #     06:10, 12:10 and 18:10 UTC: starting a running app changes nothing, and the extra tries cover a busy moment or a
 #     late alert from the month before).
@@ -20,7 +20,8 @@
 set -euo pipefail
 
 RG="${RG:-AjaxOS}"
-APP="${APP:-ajaxos}"
+APP="${APP:-ajaxos}"            # the main site (the --test watches this one)
+EXTRA_APPS="${EXTRA_APPS:-ajaxos-demo}"  # other apps the switches also stop and start, when they exist
 LIMIT="${LIMIT:-15}"
 STOP_AT="${STOP_AT:-80}"
 ROLE="AjaxOS site switch"
@@ -32,7 +33,14 @@ EMAIL="${EMAIL##*#}"  # personal Microsoft accounts sign in as "live.com#you@exa
 LOCATION=$(az group show --name "$RG" --query location --output tsv)
 RG_ID="/subscriptions/$SUB_ID/resourceGroups/$RG"
 APP_ID="$RG_ID/providers/Microsoft.App/containerApps/$APP"
-az resource show --ids "$APP_ID" --output none  # stop here if the app isn't there yet
+az resource show --ids "$APP_ID" --output none  # stop here if the main app isn't there yet
+APP_IDS="$APP_ID"
+for extra in $EXTRA_APPS; do
+  if az resource show --ids "$RG_ID/providers/Microsoft.App/containerApps/$extra" --output none 2>/dev/null; then
+    APP_IDS="$APP_IDS $RG_ID/providers/Microsoft.App/containerApps/$extra"
+  fi
+done
+echo "Apps on the switch: $(for id in $APP_IDS; do printf '%s ' "${id##*/}"; done)"
 # The newest non-preview Container Apps API version (it has the start and stop actions).
 APP_API=$(az provider show --namespace Microsoft.App \
   --query "resourceTypes[?resourceType=='containerApps'] | [0].apiVersions | [?!contains(@, 'preview')] | [0]" --output tsv)
@@ -53,18 +61,22 @@ JSON
 az role definition list --custom-role-only true --name "$ROLE" --query "[0].id" --output tsv | grep -q . \
   || az role definition create --role-definition "$ROLE_JSON" --output none
 
-# make_switch <workflow name> <trigger json> <stop|start>: a Logic App that calls the app's stop or start action.
+# make_switch <workflow name> <trigger json> <stop|start>: a Logic App that calls stop or start on every app, side by side.
 make_switch() {
-  local body
+  local body actions="" id name
+  for id in $APP_IDS; do
+    name=$(printf '%s' "${id##*/}" | tr -c 'A-Za-z0-9\n' '_')
+    actions="$actions${actions:+, }\"$3_$name\": {\"type\": \"Http\", \"runAfter\": {}, \"operationOptions\": \"DisableAsyncPattern\",
+     \"inputs\": {\"method\": \"POST\", \"uri\": \"$ARM$id/$3?api-version=$APP_API\",
+                \"authentication\": {\"type\": \"ManagedServiceIdentity\", \"audience\": \"$ARM/\"}}}"
+  done
   body=$(cat <<JSON
 {"location": "$LOCATION", "identity": {"type": "SystemAssigned"},
  "properties": {"state": "Enabled", "definition": {
    "\$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
    "contentVersion": "1.0.0.0",
    "triggers": $2,
-   "actions": {"$3_site": {"type": "Http", "runAfter": {}, "operationOptions": "DisableAsyncPattern",
-     "inputs": {"method": "POST", "uri": "$ARM$APP_ID/$3?api-version=$APP_API",
-                "authentication": {"type": "ManagedServiceIdentity", "audience": "$ARM/"}}}},
+   "actions": {$actions},
    "outputs": {}}}}
 JSON
 )
@@ -72,17 +84,23 @@ JSON
     --body "$body" --query identity.principalId --output tsv
 }
 
-# allow <principal id>: give a Logic App's identity the switch role on the app (retrying while Azure catches up).
+# allow <principal id>: give a Logic App's identity the switch role on each app (retrying while Azure catches up).
 allow() {
+  local id
+  for id in $APP_IDS; do allow_on "$1" "$id"; done
+}
+
+# allow_on <principal id> <app id>: the role on one app, unless it's already there.
+allow_on() {
   for _ in $(seq 1 24); do
-    if az role assignment list --assignee "$1" --scope "$APP_ID" --role "$ROLE" --query "[0].id" --output tsv 2>/dev/null | grep -q .; then
+    if az role assignment list --assignee "$1" --scope "$2" --role "$ROLE" --query "[0].id" --output tsv 2>/dev/null | grep -q .; then
       return 0
     fi
     az role assignment create --assignee-object-id "$1" --assignee-principal-type ServicePrincipal \
-      --role "$ROLE" --scope "$APP_ID" --output none 2>/dev/null && return 0
+      --role "$ROLE" --scope "$2" --output none 2>/dev/null && return 0
     sleep 10
   done
-  echo "Could not give the Logic App its role. Run this script again in a few minutes." >&2
+  echo "Could not give the Logic App its role on ${2##*/}. Run this script again in a few minutes." >&2
   return 1
 }
 

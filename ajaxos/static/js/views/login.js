@@ -7,7 +7,11 @@
 //   live site uses the server's own code). The code works once; after that you just sign in.
 // - In demo mode the page also lists one sample account per role (Admin, Executive, PM,
 //   Superintendent, Scheduler, Viewer); clicking one signs in as that person so you can
-//   see AjaxOS through their eyes. A live site has no demo accounts, so none are shown.
+//   see AjaxOS through their eyes. A link ending #/login?demo=admin signs straight in as
+//   that role's demo person.
+// - A live site has no demo accounts. If it knows where the separate demo site is, it shows
+//   a "Demo" button that opens that site signed in as the demo administrator: made-up
+//   projects on another server, so nothing there can touch the live data.
 // ============================================================================
 
 import { api } from '../core/api.js';
@@ -19,7 +23,8 @@ const MIN_PASSWORD = 12; // services/accounts.py MIN_PASSWORD (rule ACC-3); the 
 /** The sign-in screen: email and password (or first-time setup with a code), and in demo mode a list of demo people. */
 export async function render(root, onSignedIn) {
   let demo = [];
-  try { demo = await api.get('/api/auth/demo-accounts'); } catch { /* not in demo mode */ }
+  let demoUrl = '';
+  try { [demo, { url: demoUrl }] = await Promise.all([api.get('/api/auth/demo-accounts'), api.get('/api/auth/demo-link')]); } catch { /* older server */ }
   const initials = (n) => n.split(' ').map((x) => x[0]).join('');
   mount(root, html`<div class="login">
     <section class="login-art" aria-hidden="true">
@@ -40,6 +45,11 @@ export async function render(root, onSignedIn) {
         <button class="btn btn-primary" type="submit"></button>
         <button class="btn btn-ghost" type="button" data-act="mode" style="align-self:flex-start"></button>
       </form>
+      ${demoUrl ? html`<div class="demo-accounts" data-only="signin">
+        <h3>Just looking?</h3>
+        <a class="btn" href="${demoUrl}/#/login?demo=admin" style="align-self:flex-start">${raw(icon('layout-grid', 16))}Demo</a>
+        <p class="small muted row" style="margin-top:10px;gap:6px">${raw(icon('info', 14))}<span>Opens the demo site as its administrator: made-up projects, kept apart from the real ones.</span></p>
+      </div>` : ''}
       ${demo.length ? html`<div class="demo-accounts" data-only="signin">
         <h3>Try a demo account</h3>
         <div class="demo-grid">${demo.map((d) => html`<button class="demo-card" data-email="${d.email}" data-pw="${d.password}" type="button">
@@ -97,6 +107,10 @@ export async function render(root, onSignedIn) {
     form.pw.value = b.dataset.pw;
     send('/api/auth/login', { email: b.dataset.email, password: b.dataset.pw }, 'Signing in…');
   }));
-  setMode(new URLSearchParams(location.hash.split('?')[1] || '').has('setup') ? 'setup' : 'signin');
+  const query = new URLSearchParams(location.hash.split('?')[1] || '');
+  setMode(query.has('setup') ? 'setup' : 'signin');
   form.em.focus();
+  // #/login?demo=admin (the live site's Demo button): sign straight in as that role's demo person.
+  const pick = demo.find((d) => d.role === query.get('demo'));
+  if (pick) { form.em.value = pick.email; form.pw.value = pick.password; send('/api/auth/login', { email: pick.email, password: pick.password }, 'Signing in…'); }
 }

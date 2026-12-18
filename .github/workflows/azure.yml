@@ -73,3 +73,6 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Create what's missing and put the new image live
         run: bash deploy/azure/provision.sh "${{ needs.image.outputs.image }}"
+      # The separate demo site (made-up data, its own database file) behind the sign-in page's Demo button.
+      - name: The same image on the demo site
+        run: AZ_APP=ajaxos-demo bash deploy/azure/provision.sh "${{ needs.image.outputs.image }}"

@@ -201,7 +201,7 @@ Every page in AjaxOS follows this same path. Learn it once and you can follow an
 
 | Folder | What's in it |
 | --- | --- |
-| `ajaxos/` | The server: [settings](ajaxos/config.py#L77-L161), [the data model](ajaxos/models.py), [who may use what](ajaxos/registry.py), [sign-in and permissions](ajaxos/security.py) |
+| `ajaxos/` | The server: [settings](ajaxos/config.py#L83-L171), [the data model](ajaxos/models.py), [who may use what](ajaxos/registry.py), [sign-in and permissions](ajaxos/security.py) |
 | `ajaxos/api/` | One file of routes per area, like [field.py](ajaxos/api/field.py) for daily logs, deliveries and inspections |
 | `ajaxos/services/` | The business rules, kept apart from the routes so they can be tested on their own, like [the delivery rules](ajaxos/services/deliveries.py#L57-L137) |
 | `ajaxos/connectors/` | Talking to Procore, P6, Outbuild and CMiC |
@@ -242,7 +242,7 @@ can't install anything use [the browser preview](#the-browser-preview).
 
 ### Settings
 
-Every knob lives in one place: [Settings](ajaxos/config.py#L77-L161). Each setting is read from an
+Every knob lives in one place: [Settings](ajaxos/config.py#L83-L171). Each setting is read from an
 **environment variable** (a value the computer hands the program when it starts), with a safe default. A local
 `.env` file can hold them during development: [_load_dotenv](ajaxos/config.py#L22-L36) reads it, and
 [.env.example](.env.example) lists every one with a comment. Nothing secret is ever written into the code, and
@@ -292,8 +292,8 @@ this project's team, and (for CMiC data) are you signed in with a company email.
 
 ### Signing in
 
-The sign-in page is [login.js](ajaxos/static/js/views/login.js#L20-L102). It sends your email and password to
-[login](ajaxos/api/auth.py#L53-L67). Passwords are never stored as typed: [hash_password](ajaxos/security.py#L40-L44)
+The sign-in page is [login.js](ajaxos/static/js/views/login.js#L24-L116). It sends your email and password to
+[login](ajaxos/api/auth.py#L54-L68). Passwords are never stored as typed: [hash_password](ajaxos/security.py#L40-L44)
 scrambles each one with a random "salt" using scrypt, a method designed to be slow to crack, and
 [verify_password](ajaxos/security.py#L47-L57) scrambles what you type the same way and compares. If they
 match, [start_session](ajaxos/security.py#L113-L122) creates a [LoginSession](ajaxos/models.py#L67-L73)
@@ -303,7 +303,7 @@ Wrong email and wrong password get the same message, so nobody can use the form 
 They even take the same time: for an unknown email, [waste_a_check](ajaxos/security.py#L63-L69) does a full
 password check against a throw-away scramble. On every request, [current_user](ajaxos/security.py#L141-L150)
 looks the cookie up and answers "please sign in" if it's missing or expired. Signing out
-([logout](ajaxos/api/auth.py#L98-L103)) deletes the session.
+([logout](ajaxos/api/auth.py#L99-L104)) deletes the session.
 
 ### First sign-in: setup codes
 
@@ -328,7 +328,7 @@ one-time **setup code**, and the rules for it live in [accounts.py](ajaxos/servi
   reset themselves, so nobody locks themselves out.
 
 On the sign-in page, "First time here? Use a setup code" switches the form to email + code + new password and sends
-it to [setup](ajaxos/api/auth.py#L77-L95), which checks the code with
+it to [setup](ajaxos/api/auth.py#L78-L96), which checks the code with
 [setup_code_ok](ajaxos/services/accounts.py#L87-L93), saves the password with
 [finish_setup](ajaxos/services/accounts.py#L114-L121) and signs the person straight in. The admin never learns
 the password.
@@ -377,7 +377,7 @@ CMiC data comes from the company's data mart, and the connection to it sees ever
 The lock sits on top of the role: [user_permission](ajaxos/registry.py#L235-L241) gives "none" when the
 lock is shut, whatever the role says. When the role would allow it but the email doesn't, the guard says so
 plainly ("CMiC data is only for people signed in with an Ajax company email"). The approved domains come from
-the `AJAXOS_CMIC_EMAIL_DOMAINS` [setting](ajaxos/config.py#L77-L161).
+the `AJAXOS_CMIC_EMAIL_DOMAINS` [setting](ajaxos/config.py#L83-L171).
 
 ### Money is hidden from roles without Budget
 
@@ -1098,7 +1098,7 @@ them are listed in one dictionary, [CONNECTORS](ajaxos/connectors/__init__.py#L1
 - [run_sync](ajaxos/connectors/base.py#L83-L100) wraps every sync: it records the attempt as a
   [SyncRun](ajaxos/models.py#L416-L426) and makes sure one failure can never crash the app.
 
-Credentials come only from [the settings](ajaxos/config.py#L77-L161), never from the code.
+Credentials come only from [the settings](ajaxos/config.py#L83-L171), never from the code.
 
 ### The connectors
 
@@ -1189,7 +1189,7 @@ realistic data, so every page has something to show and every rule has something
   so you can see the [company-email lock](#the-cmic-company-email-lock) keep them out of CMiC data.
 
 Everything uses a fixed random seed, so the demo is the same every time. The sign-in page lists one demo account per role
-([demo_accounts](ajaxos/api/auth.py#L112-L118)) when demo mode is on. Delete `data/ajaxos.db` to start fresh.
+([demo_accounts](ajaxos/api/auth.py#L120-L126)) when demo mode is on. Delete `data/ajaxos.db` to start fresh.
 
 The demo people's emails end in `ajax.example` ([DEMO_EMAIL_DOMAIN](ajaxos/config.py#L64)): `.example` is
 reserved for examples, so a demo account can never share an address with a real employee. Older demo databases used the
@@ -1213,6 +1213,12 @@ project tools say so instead of opening ([noProjects](ajaxos/static/js/shell/pag
 add a project by hand ([addProjectDialog](ajaxos/static/js/shell/shell.js#L87-L106)). The Status Report needs at
 least one system to cross-check, so it waits too, and Project Home shows a dash with what each figure waits for rather
 than zeros that look real ([waits](ajaxos/static/js/views/home.js#L224-L228)).
+
+**The Demo button.** A live site can still offer the demo, safely: the demo runs as a *separate* server with its own
+made-up database (on Azure, the `ajaxos-demo` app). The live site's `AJAXOS_DEMO_URL` setting points to it
+([demo_link](ajaxos/api/auth.py#L113-L117)), and the sign-in page then shows a **Demo** button that opens the demo site
+signed in as its administrator (a link ending `#/login?demo=admin`). Being "admin" there means admin over made-up
+projects only; nothing on the demo server can reach the live data.
 
 One more lock, **ACC-6**: demo data only ever goes into a demo database, meaning an empty one or one holding nobody but
 demo people ([is_demo_database](ajaxos/services/accounts.py#L149-L155)). So switching demo mode on by mistake
@@ -1534,7 +1540,7 @@ What each file is for, in its own words (the comment at the top of the file).
 | [ajaxos/static/js/views/financials.js](ajaxos/static/js/views/financials.js) | Financials (from CMiC): Budget, Change Orders, and Billing & Cash. - Budget: every cost code - what we planned to spend, what we've committed in subcontracts, what we've spent, and what we now expect to spend in total. Red means the forecast is over budget. - Change Orders: changes to the owner's contract (money and days). - Billing & Cash: month by month, have we billed the owner for what we've spent? Click any month to see the BGI formulas worked out with real numbers. |
 | [ajaxos/static/js/views/home.js](ajaxos/static/js/views/home.js) | Project Home: a dashboard of "widgets" each person arranges for themselves. the top banner says which job you're on and how it's doing. Below it are widgets - small cards like "Next 3 weeks", "Deliveries today", "Cost curve". Press Customize to drag them around, change their size, remove them, or add others from the gallery. Your layout is saved to your account, and each role starts with a sensible default (a superintendent sees field widgets first, an executive sees money first). |
 | [ajaxos/static/js/views/inspections.js](ajaxos/static/js/views/inspections.js) | Inspections: requests to the building department (AHJ) and their results. before work gets covered up (drywall over pipes, concrete over rebar), the city inspector has to sign it off. This page lists what's coming up, what passed or failed, and has a one-click link to the jurisdiction's own portal, which is still where the official request is made. AjaxOS keeps the record, ties each inspection to its schedule activity, and suggests what to request next. |
-| [ajaxos/static/js/views/login.js](ajaxos/static/js/views/login.js) | Sign-in page. email + password. Two extras: - "First time here?" swaps the form for email + one-time setup code + the password you choose. An admin gives you the code when they add you (the very first admin of a live site uses the server's own code). The code works once; after that you just sign in. - In demo mode the page also lists one sample account per role (Admin, Executive, PM, Superintendent, Scheduler, Viewer); clicking one signs in as that person so you can see AjaxOS through their eyes. A live site has no demo accounts, so none are shown. |
+| [ajaxos/static/js/views/login.js](ajaxos/static/js/views/login.js) | Sign-in page. email + password. Two extras: - "First time here?" swaps the form for email + one-time setup code + the password you choose. An admin gives you the code when they add you (the very first admin of a live site uses the server's own code). The code works once; after that you just sign in. - In demo mode the page also lists one sample account per role (Admin, Executive, PM, Superintendent, Scheduler, Viewer); clicking one signs in as that person so you can see AjaxOS through their eyes. A link ending #/login?demo=admin signs straight in as that role's demo person. - A live site has no demo accounts. If it knows where the separate demo site is, it shows a "Demo" button that opens that site signed in as the demo administrator: made-up projects on another server, so nothing there can touch the live data. |
 | [ajaxos/static/js/views/lookahead.js](ajaxos/static/js/views/lookahead.js) | Look-Ahead: the next 3 or 6 weeks of work, day by day - the sheet a superintendent walks the foremen through every week. rows are activities happening soon, grouped by company (or by area); columns are working days. A shaded square means "that crew should be working on this that day" according to the live schedule. Red squares are critical. Superintendents and schedulers can type a new % complete right in the row - it saves immediately and the whole schedule is recalculated. |
 | [ajaxos/static/js/views/portfolio.js](ajaxos/static/js/views/portfolio.js) | Portfolio (company home): every project's health on one screen. the executive view. Totals across the company along the top, then one card per job showing how far along it is (vs. where the plan says it should be), whether it will finish on time, and whether it's heading over budget. Switch to a table to sort and filter. Click any job to open it. |
 | [ajaxos/static/js/views/rfis.js](ajaxos/static/js/views/rfis.js) | RFIs (Requests For Information): questions to the design team. when the drawings don't answer a question ("which detail applies at grid C?"), the field asks the architect in writing. This page lists every RFI, who has it (ball in court), how long it's been open, and what it might cost in money or days. Because each RFI can point at a schedule activity, AjaxOS warns when an unanswered question is sitting on the critical path. |
@@ -1548,7 +1554,7 @@ What each file is for, in its own words (the comment at the top of the file).
 | [deploy/azure/go-live.sh](deploy/azure/go-live.sh) | Switch the Azure AjaxOS from demo data to live mode: a fresh, empty database and real administrators. until now the site ran on made-up demo data that anyone could sign in to with the published demo password. This turns demo mode off and points AjaxOS at a NEW database file (the demo one is left untouched next to it), so nothing made-up comes along. The email addresses you give become administrators with no password yet. Each sets their own password once, on the sign-in page ("First time here? Use a setup code"), with a one-time setup code that this script makes and keeps only as an Azure secret: it is never printed, and nobody else sees it. Old demo sign-ins stop working at once (their sessions live in the demo database). |
 | [deploy/azure/provision.sh](deploy/azure/provision.sh) | Put a new version of AjaxOS on Azure Container Apps, creating whatever is missing first. GitHub runs this after every change to main. The first time, it builds the whole home for AjaxOS in the AjaxOS resource group: a Container Apps environment (the neighbourhood), a storage account with a file share (the filing cabinet where the database lives), and the container app itself (the house). Every later time it only swaps in the new image. Everything is "create if missing", so running it twice is harmless. |
 | [deploy/azure/setup-access.sh](deploy/azure/setup-access.sh) | One-time Azure setup so GitHub can deploy AjaxOS. Run it once in Azure Cloud Shell (the >_ button in the portal). GitHub needs a key to your Azure to put new versions of AjaxOS there. This makes a "robot" identity (a user-assigned managed identity) that GitHub may act as, but only when the request really comes from the main branch of AjaxAgents/AjaxOS (GitHub proves that with a signed token, so there is no password to steal). The robot may only touch the AjaxOS resource group. It also switches on the Azure services the app uses. |
-| [deploy/azure/spend-cap.sh](deploy/azure/spend-cap.sh) | Keep the AjaxOS site under a monthly budget: email warnings, and switch the site OFF before the budget runs out. Azure budgets only send emails - they never stop anything by themselves. So this adds a small "off switch": - a monthly budget on the AjaxOS resource group (default $15) that emails you at 50%, and when the month looks like it will go over; - at STOP_AT percent (default 80%, $12) the budget also rings an "action group", which calls a tiny Logic App that STOPS the container app. A stopped app costs nothing and shows no website; - a second Logic App starts it again at the start of each month, when the budget resets (on the 1st at 00:10, 06:10, 12:10 and 18:10 UTC: starting a running app changes nothing, and the extra tries cover a busy moment or a late alert from the month before). The Logic Apps may only stop/start this one app (a custom role with just those two permissions), nothing else. Azure's cost figures run 8-24 hours behind, which is why it stops at 80% and not 100%: the gap covers the delay. |
+| [deploy/azure/spend-cap.sh](deploy/azure/spend-cap.sh) | Keep the AjaxOS site under a monthly budget: email warnings, and switch the site OFF before the budget runs out. Azure budgets only send emails - they never stop anything by themselves. So this adds a small "off switch": - a monthly budget on the AjaxOS resource group (default $15) that emails you at 50%, and when the month looks like it will go over; - at STOP_AT percent (default 80%, $12) the budget also rings an "action group", which calls a tiny Logic App that STOPS the container apps (the site, and the demo site if there is one). A stopped app costs nothing; - a second Logic App starts it again at the start of each month, when the budget resets (on the 1st at 00:10, 06:10, 12:10 and 18:10 UTC: starting a running app changes nothing, and the extra tries cover a busy moment or a late alert from the month before). The Logic Apps may only stop/start this one app (a custom role with just those two permissions), nothing else. Azure's cost figures run 8-24 hours behind, which is why it stops at 80% and not 100%: the gap covers the delay. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Ajax's project information lives in several systems that don't talk to each other: Procore (submittals, RFIs, daily logs, directory), Primavera P6 or Outbuild (the CPM schedule) and CMiC (job cost, billing, cash). AjaxOS is a hub: **connectors** pull each system's records and translate them into **one shared data model**; **services** run fixed, tested rules on that model (CPM, underbilling, delivery booking, cross-system checks); a **JSON API** serves it, permission-checked; and a **single-page website** presents it the way each person wants. |
 | [docs/BIGQUERY.md](docs/BIGQUERY.md) | AjaxOS reads Ajax's CMiC data mart in BigQuery to fill the Budget, Change Orders, Billing & Cash, Underbilling and Status Report tools. It **only reads**. This page is for IT: how to set up the connection, and why AjaxOS can't change any data even if something goes wrong. |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Three ways, from "see it now" to "the company website". |
@@ -1614,15 +1620,16 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`LoginBody`](ajaxos/api/auth.py#L31-L34) | What the sign-in form sends: an email and a password. |
-| [`user_out()`](ajaxos/api/auth.py#L37-L41) | What the browser is allowed to know about a user (never the password hash). |
-| [`_signed_in()`](ajaxos/api/auth.py#L44-L50) | Start a session for this person and hand the browser its cookie (HTTPS-only on the server, never readable by page scripts). |
-| [`login()`](ajaxos/api/auth.py#L53-L67) | `POST /api/auth/login` Sign in: check the email and password, start a session and hand the browser its session cookie. Gives the same error (and takes the same time) for 'no such person' and 'wrong password' so nobody can fish for emails. |
-| [`SetupBody`](ajaxos/api/auth.py#L70-L74) | What 'First time here?' sends: your email, the one-time setup code you were given, and the password you chose. |
-| [`setup()`](ajaxos/api/auth.py#L77-L95) | `POST /api/auth/setup` Choose your password with a one-time setup code, then you're signed in. The code is used up (rules ACC-1 to ACC-3 in services/accounts.py); a wrong email or code gets one plain answer either way. |
-| [`logout()`](ajaxos/api/auth.py#L98-L103) | `POST /api/auth/logout` Sign out: end the session on the server and tell the browser to forget its cookie. |
-| [`me()`](ajaxos/api/auth.py#L106-L109) | `GET /api/auth/me` Who am I? The signed-in person's name, role and email, for the top bar. |
-| [`demo_accounts()`](ajaxos/api/auth.py#L112-L118) | `GET /api/auth/demo-accounts` The sign-in page lists these so people can try each role. Empty when demo mode is off. |
+| [`LoginBody`](ajaxos/api/auth.py#L32-L35) | What the sign-in form sends: an email and a password. |
+| [`user_out()`](ajaxos/api/auth.py#L38-L42) | What the browser is allowed to know about a user (never the password hash). |
+| [`_signed_in()`](ajaxos/api/auth.py#L45-L51) | Start a session for this person and hand the browser its cookie (HTTPS-only on the server, never readable by page scripts). |
+| [`login()`](ajaxos/api/auth.py#L54-L68) | `POST /api/auth/login` Sign in: check the email and password, start a session and hand the browser its session cookie. Gives the same error (and takes the same time) for 'no such person' and 'wrong password' so nobody can fish for emails. |
+| [`SetupBody`](ajaxos/api/auth.py#L71-L75) | What 'First time here?' sends: your email, the one-time setup code you were given, and the password you chose. |
+| [`setup()`](ajaxos/api/auth.py#L78-L96) | `POST /api/auth/setup` Choose your password with a one-time setup code, then you're signed in. The code is used up (rules ACC-1 to ACC-3 in services/accounts.py); a wrong email or code gets one plain answer either way. |
+| [`logout()`](ajaxos/api/auth.py#L99-L104) | `POST /api/auth/logout` Sign out: end the session on the server and tell the browser to forget its cookie. |
+| [`me()`](ajaxos/api/auth.py#L107-L110) | `GET /api/auth/me` Who am I? The signed-in person's name, role and email, for the top bar. |
+| [`demo_link()`](ajaxos/api/auth.py#L113-L117) | `GET /api/auth/demo-link` Where the separate demo site is (AJAXOS_DEMO_URL), for the sign-in page's Demo button. Empty when there's none, or when this server is itself the demo (it has its own demo accounts). |
+| [`demo_accounts()`](ajaxos/api/auth.py#L120-L126) | `GET /api/auth/demo-accounts` The sign-in page lists these so people can try each role. Empty when demo mode is off. |
 
 #### ajaxos/api/bigquery.py
 
@@ -1851,8 +1858,9 @@ Every function, method and class, with the explanation written right above it in
 | [`_journal_mode()`](ajaxos/config.py#L45-L51) | The SQLite journal mode from AJAXOS_SQLITE_JOURNAL, refusing anything that isn't one of SQLite's own modes (it goes into a PRAGMA, so only known words may pass). |
 | [`_flag()`](ajaxos/config.py#L54-L59) | Read an on/off setting. "1", "true", "yes" and "on" all mean on. |
 | [`_domains()`](ajaxos/config.py#L67-L69) | A comma-separated list of email domains, cleaned up ("@Ajax.com, x.org" -> ("ajax.com", "x.org")). |
-| [`_emails()`](ajaxos/config.py#L72-L74) | A comma-separated list of email addresses, lower-cased; anything without an @ is dropped. |
-| [`Settings`](ajaxos/config.py#L77-L161) | Every setting AjaxOS reads at start-up, each from an environment variable with a safe default (database, secret key, demo mode, connector credentials, BigQuery limits, company email domains). Nothing secret lives in the code. |
+| [`_https()`](ajaxos/config.py#L72-L75) | An https:// address without a trailing slash, or "" for anything else (so a typo can't make an odd link). |
+| [`_emails()`](ajaxos/config.py#L78-L80) | A comma-separated list of email addresses, lower-cased; anything without an @ is dropped. |
+| [`Settings`](ajaxos/config.py#L83-L171) | Every setting AjaxOS reads at start-up, each from an environment variable with a safe default (database, secret key, demo mode, connector credentials, BigQuery limits, company email domains). Nothing secret lives in the code. |
 
 #### ajaxos/connectors/base.py
 
@@ -2584,9 +2592,9 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`render()`](ajaxos/static/js/views/login.js#L20-L102) | The sign-in screen: email and password (or first-time setup with a code), and in demo mode a list of demo people. |
-| [`render.setMode()`](ajaxos/static/js/views/login.js#L56-L68) | Switch between signing in and first-time setup: same email box, different fields and wording. |
-| [`render.send()`](ajaxos/static/js/views/login.js#L71-L84) | Send the form (or a demo card's details), show the server's message if it says no, and go in if it says yes. |
+| [`render()`](ajaxos/static/js/views/login.js#L24-L116) | The sign-in screen: email and password (or first-time setup with a code), and in demo mode a list of demo people. |
+| [`render.setMode()`](ajaxos/static/js/views/login.js#L66-L78) | Switch between signing in and first-time setup: same email box, different fields and wording. |
+| [`render.send()`](ajaxos/static/js/views/login.js#L81-L94) | Send the form (or a demo card's details), show the server's message if it says no, and go in if it says yes. |
 
 #### ajaxos/static/js/views/lookahead.js
 
@@ -2788,6 +2796,7 @@ Every function, method and class, with the explanation written right above it in
 | [`test_acc4_too_many_wrong_tries_and_that_email_waits()`](tests/test_accounts.py#L152-L159) | Checks that acc4 too many wrong tries and that email waits. |
 | [`test_adding_a_building_department()`](tests/test_accounts.py#L162-L168) | Checks that adding a building department. |
 | [`test_old_demo_databases_get_the_new_demo_domain()`](tests/test_accounts.py#L171-L183) | Checks that old demo databases get the new demo domain. |
+| [`test_demo_link_only_on_a_live_site_and_only_https()`](tests/test_accounts.py#L186-L196) | Checks that demo link only on a live site and only https. |
 
 #### tests/test_api.py
 
@@ -2933,7 +2942,7 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`test_live_site_has_no_demo_data_and_waits_for_its_connectors()`](tests/test_live_mode.py#L54-L90) | Checks that live site has no demo data and waits for its connectors. |
+| [`test_live_site_has_no_demo_data_and_waits_for_its_connectors()`](tests/test_live_mode.py#L55-L93) | Checks that live site has no demo data and waits for its connectors. |
 
 #### tests/test_preview_bridge.py
 
