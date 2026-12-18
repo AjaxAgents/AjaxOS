@@ -47,6 +47,15 @@ echo "::endgroup::"
 
 echo "::group::Container app ($APP)"
 if az containerapp show --name "$APP" --resource-group "$RG" --output none 2>/dev/null; then
+  STATE=$(az containerapp show --name "$APP" --resource-group "$RG" --query properties.runningStatus --output tsv)
+  if [ "$STATE" = "Stopped" ] || [ "$STATE" = "Stopping" ]; then
+    # The spend cap (spend-cap.sh) switched the site off for the rest of the month. Deploying would start it again
+    # and spend money, so leave it off; the next deploy after it's back on (the 1st, or by hand) brings it up to date.
+    MSG="AjaxOS is switched off (spend cap or by hand), so $IMAGE was not deployed. Start the app in Azure, then re-run this workflow."
+    echo "::warning::$MSG"
+    [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "### $MSG" >> "$GITHUB_STEP_SUMMARY"
+    exit 0
+  fi
   az containerapp update --name "$APP" --resource-group "$RG" --image "$IMAGE" --output none
 else
   ENV_ID=$(az containerapp env show --name "$ENV_NAME" --resource-group "$RG" --query id --output tsv)

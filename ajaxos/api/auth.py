@@ -1,8 +1,10 @@
-"""Sign in, sign out, and "who am I?".
+"""Sign in, sign out, first-time password setup, and "who am I?".
 
 ELI5: the login form posts an email + password here. If they match, we hand the
 browser a cookie (see security.py). `/api/auth/me` lets the website ask "who is
-signed in?" whenever it loads.
+signed in?" whenever it loads. New people (and the first admin of a live site) use
+`/api/auth/setup` once: email + one-time setup code + the password they choose
+(rules in services/accounts.py). Too many wrong tries for one email and it has to wait.
 """
 from __future__ import annotations
 
@@ -14,10 +16,16 @@ from ..config import settings
 from ..db import get_session
 from ..models import User
 from ..registry import ROLES
-from ..security import COOKIE_NAME, current_user, end_session, start_session, verify_password
+from ..security import COOKIE_NAME, Throttle, current_user, end_session, start_session, verify_password, waste_a_check
+from ..services.accounts import THROTTLE_LIMIT, THROTTLE_MINUTES, finish_setup, password_problem, setup_code_ok
 from ..services.seed import DEMO_PASSWORD, DEMO_GUEST, DEMO_USERS
+from .common import audit
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+# ACC-4: wrong passwords and wrong setup codes count together, per email address.
+throttle = Throttle(THROTTLE_LIMIT, THROTTLE_MINUTES * 60)
+TOO_MANY = f"Too many tries for that email. Wait {THROTTLE_MINUTES} minutes and try again."
 
 
 class LoginBody(BaseModel):
@@ -33,18 +41,58 @@ def user_out(u: User) -> dict:
             "role_label": ROLES.get(u.role, {}).get("label", u.role), "initials": initials}
 
 
-@router.post("/login")
-def login(body: LoginBody, response: Response, db: Session = Depends(get_session)) -> dict:
-    """Sign in: check the email and password, start a session and hand the browser its session cookie. Gives the same
-    error for 'no such person' and 'wrong password' so nobody can fish for emails."""
-    user = db.exec(select(User).where(User.email == body.email.strip().lower())).first()
-    # Same message for "no such user" and "wrong password", so the form can't be used to probe emails.
-    if user is None or not user.is_active or not verify_password(body.password, user.password_hash):
-        raise HTTPException(status_code=401, detail="That email and password don't match.")
+def _signed_in(db: Session, user: User, response: Response) -> dict:
+    """Start a session for this person and hand the browser its cookie (HTTPS-only on the server, never readable by
+    page scripts)."""
     sess = start_session(db, user)
     response.set_cookie(COOKIE_NAME, sess.token, httponly=True, samesite="lax", secure=settings.secure_cookies,
                         max_age=settings.session_hours * 3600, path="/")
     return user_out(user)
+
+
+@router.post("/login")
+def login(body: LoginBody, response: Response, db: Session = Depends(get_session)) -> dict:
+    """Sign in: check the email and password, start a session and hand the browser its session cookie. Gives the same
+    error (and takes the same time) for 'no such person' and 'wrong password' so nobody can fish for emails."""
+    email = body.email.strip().lower()
+    if throttle.blocked(email):
+        raise HTTPException(status_code=429, detail=TOO_MANY)
+    user = db.exec(select(User).where(User.email == email)).first()
+    if user is None:
+        waste_a_check(body.password)
+    if user is None or not user.is_active or not verify_password(body.password, user.password_hash):
+        throttle.fail(email)
+        raise HTTPException(status_code=401, detail="That email and password don't match.")
+    throttle.clear(email)
+    return _signed_in(db, user, response)
+
+
+class SetupBody(BaseModel):
+    """What 'First time here?' sends: your email, the one-time setup code you were given, and the password you chose."""
+    email: str
+    code: str
+    password: str
+
+
+@router.post("/setup")
+def setup(body: SetupBody, response: Response, db: Session = Depends(get_session)) -> dict:
+    """Choose your password with a one-time setup code, then you're signed in. The code is used up (rules ACC-1 to
+    ACC-3 in services/accounts.py); a wrong email or code gets one plain answer either way."""
+    email = body.email.strip().lower()
+    if throttle.blocked(email):
+        raise HTTPException(status_code=429, detail=TOO_MANY)
+    problem = password_problem(body.password, email)
+    if problem:
+        raise HTTPException(status_code=422, detail=problem)
+    user = db.exec(select(User).where(User.email == email)).first()
+    if user is None or not setup_code_ok(user, body.code):
+        throttle.fail(email)
+        raise HTTPException(status_code=400, detail="That email and setup code don't match, or the code has expired.")
+    throttle.clear(email)
+    finish_setup(db, user, body.code, body.password)
+    audit(db, user, "user.password_set", user.email)
+    db.commit()
+    return _signed_in(db, user, response)
 
 
 @router.post("/logout")

@@ -101,9 +101,12 @@ Delete `data/ajaxos.db` to start over with fresh demo data. Copy `.env.example` 
 
 Every code file starts with a plain-English ("explain it like I'm five") summary, and comments explain *why*, not just *what*. Keep it that way - see [CLAUDE.md](CLAUDE.md) for the house rules.
 
-## Going live (not yet)
+## Going live
 
-1. Turn demo mode off (`AJAXOS_DEMO_MODE=0`) and set a real `AJAXOS_SECRET_KEY`.
+1. Turn demo mode off (`AJAXOS_DEMO_MODE=0`) and set a real `AJAXOS_SECRET_KEY`. Nothing made-up is added, and tools
+   whose system isn't connected yet show "to be implemented". Name the first admins in `AJAXOS_ADMIN_EMAILS` and give
+   them a one-time `AJAXOS_SETUP_CODE` (a server secret) to choose their password with; they add everyone else on
+   Users & Permissions. On the Azure demo site, `deploy/azure/go-live.sh` does all of this (see [docs/DEPLOY.md](docs/DEPLOY.md)).
 2. Point `AJAXOS_DATABASE_URL` at Postgres / Azure SQL.
 3. Add connector credentials (see `.env.example`) - each connector shows "Connected" on the Integrations page.
    CMiC comes from Ajax's Google BigQuery data mart, **read-only**: setup and the four locks are in [docs/BIGQUERY.md](docs/BIGQUERY.md).

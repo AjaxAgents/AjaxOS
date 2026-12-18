@@ -47,12 +47,21 @@ class User(SQLModel, table=True):
     name: str
     title: str = ""
     role: str = Field(default="viewer", description="admin, executive, project_manager, superintendent, scheduler or viewer")
-    password_hash: str
+    password_hash: str  # the scrypt scramble (security.hash_password); empty = no password chosen yet, so nobody can sign in
     is_active: bool = True
     created_at: datetime = Field(default_factory=utcnow)
     # Who may see CMiC data: "auto" = yes when the email is on a company domain (config.cmic_email_domains),
     # "always" / "never" = an admin's decision for this one person.
     cmic_access: str = "auto"
+    # First sign-in (services/accounts.py). An admin adds a person with no password and is shown a one-time setup code;
+    # the person uses it to choose their own password. Only a scrambled copy (sha256) of the code is kept.
+    setup_code_hash: str = ""
+    setup_expires_at: Optional[datetime] = None
+    # When this person last chose a password themselves (empty = never).
+    password_set_at: Optional[datetime] = None
+    # The scramble of the server's own setup code (AJAXOS_SETUP_CODE) once this person has used it, so that same code
+    # never works for them again. A new code on the server is how an operator rescues a locked-out admin.
+    server_code_used: str = ""
 
 
 class LoginSession(SQLModel, table=True):

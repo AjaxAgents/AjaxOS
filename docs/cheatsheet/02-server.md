@@ -23,9 +23,12 @@ Every knob lives in one place: [Settings](@ajaxos/config.py:Settings). Each sett
 
 Some settings worth knowing:
 
-- `AJAXOS_DEMO_MODE`: fill an empty database with made-up projects (on by default).
+- `AJAXOS_DEMO_MODE`: fill an empty database with made-up projects (on by default). Off is
+  [live mode](#live-mode-no-demo-data).
+- `AJAXOS_ADMIN_EMAILS` and `AJAXOS_SETUP_CODE`: the first administrators of a live site, and the one-time code they
+  use to choose a password ([first sign-in](#first-sign-in-setup-codes)).
 - `AJAXOS_CMIC_EMAIL_DOMAINS`: which email addresses count as "company email" for CMiC data
-  (default `ajaxbuildingcompany.com`).
+  (default `ajaxbuildingcompany.com,ajaxbuilding.com`).
 - The connector credentials (Procore, P6, BigQuery). Without them each connector reports "demo" or "off".
 
 ### Two safety rules on every request

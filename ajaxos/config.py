@@ -59,6 +59,21 @@ def _flag(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+# The made-up company domain every demo account uses. ".example" is reserved for examples (RFC 2606), so it can never
+# be anyone's real address - unlike the company's own domains, which real people use.
+DEMO_EMAIL_DOMAIN = "ajax.example"
+
+
+def _domains(raw: str) -> tuple[str, ...]:
+    """A comma-separated list of email domains, cleaned up ("@Ajax.com, x.org" -> ("ajax.com", "x.org"))."""
+    return tuple(d.strip().lower().lstrip("@") for d in raw.split(",") if d.strip())
+
+
+def _emails(raw: str) -> tuple[str, ...]:
+    """A comma-separated list of email addresses, lower-cased; anything without an @ is dropped."""
+    return tuple(e.strip().lower() for e in raw.split(",") if "@" in e)
+
+
 @dataclass(frozen=True)
 class Settings:
     """Every setting AjaxOS reads at start-up, each from an environment variable with a safe default (database, secret
@@ -77,7 +92,8 @@ class Settings:
     # start-up, which simply means everyone has to sign in again after a restart.
     secret_key: str = field(default_factory=lambda: os.environ.get("AJAXOS_SECRET_KEY") or secrets.token_urlsafe(32))
     # Demo mode fills the database with made-up projects so the site can be shown
-    # without any real Procore / P6 / CMiC connection. Turn it off in production.
+    # without any real Procore / P6 / CMiC connection. Turn it off in production ("live mode"):
+    # then nothing made-up is added, and tools whose system isn't connected yet say so.
     demo_mode: bool = field(default_factory=lambda: _flag("AJAXOS_DEMO_MODE", True))
     # Address and port the web server listens on.
     host: str = field(default_factory=lambda: os.environ.get("AJAXOS_HOST", "127.0.0.1"))
@@ -87,7 +103,8 @@ class Settings:
     # Mark cookies "secure" (HTTPS only). Must be on when deployed behind HTTPS.
     secure_cookies: bool = field(default_factory=lambda: _flag("AJAXOS_SECURE_COOKIES", False))
 
-    # ---- Connector credentials. Blank means "not connected"; the app then uses demo data. ----
+    # ---- Connector credentials. Blank means "not connected": demo mode shows made-up data instead, and with demo mode
+    # off the tools that system feeds show as "to be implemented" (registry.tool_status). ----
     procore_client_id: str = field(default_factory=lambda: os.environ.get("PROCORE_CLIENT_ID", ""))
     procore_client_secret: str = field(default_factory=lambda: os.environ.get("PROCORE_CLIENT_SECRET", ""))
     procore_company_id: str = field(default_factory=lambda: os.environ.get("PROCORE_COMPANY_ID", ""))
@@ -108,11 +125,18 @@ class Settings:
     # CMiC's figures arrive company-wide (BigQuery doesn't know who is asking), so AjaxOS decides:
     # people signed in with one of these email domains see everything; nobody else sees any of it.
     # An admin can still set one person to "always" or "never" on the Users page.
-    # In demo mode the made-up demo company's domain (ajaxbuilding.com) is added so the demo works.
-    cmic_email_domains: tuple[str, ...] = field(default_factory=lambda: tuple(
-        d.strip().lower().lstrip("@") for d in (os.environ.get("AJAXOS_CMIC_EMAIL_DOMAINS", "ajaxbuildingcompany.com")
-                                               + (",ajaxbuilding.com" if _flag("AJAXOS_DEMO_MODE", True) else "")).split(",")
-        if d.strip()))
+    # In demo mode the made-up demo company's domain (DEMO_EMAIL_DOMAIN) is added so the demo works.
+    cmic_email_domains: tuple[str, ...] = field(default_factory=lambda: _domains(
+        os.environ.get("AJAXOS_CMIC_EMAIL_DOMAINS", "ajaxbuildingcompany.com,ajaxbuilding.com")
+        + (f",{DEMO_EMAIL_DOMAIN}" if _flag("AJAXOS_DEMO_MODE", True) else "")))
+
+    # ---- The first administrators (live mode only; see services/accounts.py) ----
+    # Email addresses that are always administrators. On start-up (with demo mode off) each one gets an account if it
+    # doesn't have one yet. They have no password at first: they set their own with the setup code below.
+    admin_emails: tuple[str, ...] = field(default_factory=lambda: _emails(os.environ.get("AJAXOS_ADMIN_EMAILS", "")))
+    # A one-time code, kept as a server secret, that lets an admin email above choose its first password. It stops
+    # working for that person as soon as they have set one. Blank = only admin-issued codes work.
+    setup_code: str = field(default_factory=lambda: os.environ.get("AJAXOS_SETUP_CODE", "").strip())
 
     # ---- Google BigQuery: the CMiC data mart, READ-ONLY (see docs/BIGQUERY.md) ----
     # Which Google Cloud project and dataset hold the CMiC tables. Kept out of the code on purpose

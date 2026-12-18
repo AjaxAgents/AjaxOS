@@ -20,7 +20,7 @@ import bridge
 print(bridge.start())
 async def go():
     out = {}
-    r = json.loads(await bridge.request('POST', '/api/auth/login', json.dumps({'email': 'marcus.bell@ajaxbuilding.com', 'password': 'AjaxOS2026!'})))
+    r = json.loads(await bridge.request('POST', '/api/auth/login', json.dumps({'email': 'marcus.bell@ajax.example', 'password': 'AjaxOS2026!'})))
     out['login'] = r['status']
     r = json.loads(await bridge.request('GET', '/api/projects'))
     out['projects'] = len(json.loads(r['body']))

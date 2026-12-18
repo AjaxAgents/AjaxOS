@@ -8,12 +8,17 @@ the server checks this same list before answering any request - so the menu and
 the locks can never disagree.
 
 To open a new tool: build its page + API, then flip its `status` to "live" here.
+
+Demo mode vs live mode: with made-up demo data every "live" tool works. With demo mode off ("live mode") a tool only
+opens once the outside system it needs is connected; until then it shows the same hazard tape as an unbuilt tool,
+saying what it's waiting for (tool_status / waiting_for). Nothing made-up is ever shown in live mode.
 """
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 
 from .config import settings
+from .connectors import CONNECTORS
 
 # Permission levels, weakest to strongest. "write" includes "read", "admin" includes both.
 LEVELS = ("none", "read", "write", "admin")
@@ -45,6 +50,9 @@ class Tool:
     default: str = "read"
     # An extra lock on top of the role. "cmic" = CMiC data: also needs a company email (see gate_open).
     gate: str = ""
+    # In live mode, the outside systems this tool needs before it has real data to show (any one will do). Left empty,
+    # it follows `source` (SOURCE_NEEDS); tools that run on AjaxOS's own records need nothing.
+    needs: tuple[str, ...] = ()
 
 
 # Shorthands so the table below stays readable.
@@ -56,7 +64,7 @@ MONEY = {"executive": "read", "project_manager": "read", "superintendent": "none
 TOOLS: list[Tool] = [
     # ---- Company level -------------------------------------------------------------------
     Tool("portfolio", "Portfolio", "Company", "layout-grid", scope="company", status="live", source="ajaxos",
-         blurb="Every project's health at a glance."),
+         blurb="Every project's health at a glance.", needs=("procore", "cmic")),  # projects arrive from Procore or CMiC
     Tool("company_reports", "Company Reports", "Company", "file-chart-column", scope="company", status="construction",
          blurb="Cross-project reporting and exports."),
     Tool("underbilling", "Underbilling", "Company", "scale", scope="company", status="live", source="cmic", gate="cmic",
@@ -143,6 +151,36 @@ TOOLS: list[Tool] = [
 
 TOOLS_BY_ID: dict[str, Tool] = {t.id: t for t in TOOLS}
 
+# Which connector(s) feed a tool, by its `source`, when the tool doesn't list its own `needs`. P6 and Outbuild both
+# supply schedules, so either will do.
+SOURCE_NEEDS: dict[str, tuple[str, ...]] = {
+    "procore": ("procore",), "p6": ("p6", "outbuild"), "outbuild": ("outbuild", "p6"), "cmic": ("cmic",), "ajaxos": (),
+}
+
+
+def needs_of(tool: Tool) -> tuple[str, ...]:
+    """The connectors this tool needs for real data (any one of them): its own `needs`, or what its source implies."""
+    return tool.needs or SOURCE_NEEDS.get(tool.source, ())
+
+
+def waiting_for(tool: Tool) -> list[str]:
+    """In live mode, the names of the systems this tool is still waiting for (["Procore"]); empty when it can run."""
+    if settings.demo_mode:
+        return []
+    needs = needs_of(tool)
+    if not needs or any(CONNECTORS[k].is_configured() for k in needs if k in CONNECTORS):
+        return []
+    return [CONNECTORS[k].label for k in needs if k in CONNECTORS]
+
+
+def tool_status(tool: Tool) -> str:
+    """Whether a tool opens right now: "live", or "construction" when it isn't built yet OR (live mode) the system it
+    needs isn't connected. The menus and the server guard (security.require) both use this, so they always agree."""
+    if tool.status != "live":
+        return tool.status
+    return "construction" if waiting_for(tool) else "live"
+
+
 # The order categories appear in on the Tools menu.
 CATEGORY_ORDER = ["Core Tools", "Project Management", "Field", "Scheduling", "Financials", "Reporting", "Company", "Admin", "Help"]
 
@@ -210,13 +248,17 @@ def tools_for(user) -> list[dict]:
     """Every tool, each tagged with what this person may do in it (the frontend greys out 'none').
 
     `gate_blocked` is true when the role would allow the tool but its extra lock is shut, so the page can say why
-    ("company email") instead of blaming the role.
+    ("company email") instead of blaming the role. `status` is the tool's status right now (tool_status) and
+    `waiting_for` names the systems it still needs in live mode.
     """
     out = []
     for t in TOOLS:
         d = asdict(t)
         d.pop("access")
         d.pop("default")
+        d.pop("needs")
+        d["status"] = tool_status(t)  # "construction" in live mode until its system is connected
+        d["waiting_for"] = waiting_for(t)  # e.g. ["Procore"], for the hazard-tape note
         d["permission"] = user_permission(user, t.id)
         d["gate_blocked"] = bool(t.gate) and d["permission"] == "none" and allows(user.role, t.id, "read")
         out.append(d)
@@ -227,6 +269,6 @@ def permission_matrix() -> dict:
     """Role x tool grid for the Users & Permissions page."""
     return {
         "roles": [{"id": r, **meta} for r, meta in ROLES.items()],
-        "tools": [{"id": t.id, "name": t.name, "category": t.category, "status": t.status, "gate": t.gate} for t in TOOLS],
+        "tools": [{"id": t.id, "name": t.name, "category": t.category, "status": tool_status(t), "gate": t.gate} for t in TOOLS],
         "grid": {r: {t.id: permission(r, t.id) for t in TOOLS} for r in ROLES},
     }
