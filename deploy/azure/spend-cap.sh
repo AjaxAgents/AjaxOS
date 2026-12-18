@@ -6,7 +6,9 @@
 #     like it will go over;
 #   - at STOP_AT percent (default 80%, $12) the budget also rings an "action group", which calls a tiny Logic App
 #     that STOPS the container app. A stopped app costs nothing and shows no website;
-#   - a second Logic App starts it again at the start of each month (00:10 UTC on the 1st), when the budget resets.
+#   - a second Logic App starts it again at the start of each month, when the budget resets (on the 1st at 00:10,
+#     06:10, 12:10 and 18:10 UTC: starting a running app changes nothing, and the extra tries cover a busy moment or a
+#     late alert from the month before).
 # The Logic Apps may only stop/start this one app (a custom role with just those two permissions), nothing else.
 # Azure's cost figures run 8-24 hours behind, which is why it stops at 80% and not 100%: the gap covers the delay.
 #
@@ -86,8 +88,8 @@ allow() {
 
 echo "3/5  The off switch (ajaxos-stop) and the monthly on switch (ajaxos-start)..."
 STOP_PID=$(make_switch ajaxos-stop '{"budget_alert": {"type": "Request", "kind": "Http", "inputs": {"schema": {}}}}' stop)
-FIRST_OF_NEXT=$(date -u -d "$(date -u +%Y-%m-01) +1 month" +%Y-%m-01T00:10:00Z)
-START_PID=$(make_switch ajaxos-start "{\"first_of_month\": {\"type\": \"Recurrence\", \"recurrence\": {\"frequency\": \"Month\", \"interval\": 1, \"startTime\": \"$FIRST_OF_NEXT\", \"timeZone\": \"UTC\"}}}" start)
+START_PID=$(make_switch ajaxos-start '{"first_of_month": {"type": "Recurrence", "recurrence": {"frequency": "Month", "interval": 1,
+  "timeZone": "UTC", "schedule": {"monthDays": [1], "hours": [0, 6, 12, 18], "minutes": [10]}}}}' start)
 allow "$STOP_PID"
 allow "$START_PID"
 STOP_WF="$RG_ID/providers/Microsoft.Logic/workflows/ajaxos-stop"
@@ -121,17 +123,19 @@ az rest --method put --url "$ARM$RG_ID/providers/Microsoft.Consumption/budgets/a
 
 echo
 echo "Done. Budget 'ajaxos-monthly' on $RG: \$$LIMIT a month. Emails go to $EMAIL and the subscription owners."
-echo "At $STOP_AT% the site switches itself off; it switches back on at 00:10 UTC on the 1st of each month."
+echo "At $STOP_AT% the site switches itself off; it switches back on on the 1st of each month (from 00:10 UTC)."
 
 if [ "${1:-}" = "--test" ]; then
-  state() { az containerapp show --name "$APP" --resource-group "$RG" --query properties.runningStatus --output tsv; }
+  # "Running/Succeeded": the running state, and whether Azure has finished the last change (it refuses a new one before).
+  state() { az containerapp show --name "$APP" --resource-group "$RG" --query "join('/', [properties.runningStatus, properties.provisioningState])" --output tsv; }
+  settle() { for _ in $(seq 1 40); do [ "$(state)" = "$1/Succeeded" ] && return 0; sleep 6; done; return 1; }
   echo
   echo "Test: pressing the off switch the way the budget would..."
   curl -fsS -X POST -H "Content-Type: application/json" -d '{}' "$CALLBACK" >/dev/null
-  for _ in $(seq 1 30); do s=$(state); [ "$s" = "Stopped" ] && break; sleep 5; done
+  settle Stopped || true
   echo "  app is now: $(state)"
   echo "Test: pressing the monthly on switch..."
   az rest --method post --url "$ARM$RG_ID/providers/Microsoft.Logic/workflows/ajaxos-start/triggers/first_of_month/run?api-version=2019-05-01" --output none
-  for _ in $(seq 1 30); do s=$(state); [ "$s" = "Running" ] && break; sleep 5; done
+  settle Running || true
   echo "  app is now: $(state)"
 fi
