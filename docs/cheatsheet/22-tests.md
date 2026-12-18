@@ -21,6 +21,20 @@ Work happens on a branch, then a pull request, then the tests must pass, then it
 [CI workflow](@.github/workflows/ci.yml) runs the tests on GitHub for every pull request. IT deploys the server as a container
 from the [Dockerfile](@Dockerfile) (see [DEPLOY.md](@docs/DEPLOY.md)).
 
+### The demo site on Azure
+
+The [deploy workflow](@.github/workflows/azure.yml) runs after every change to main: it runs the tests, packs AjaxOS into a
+container image (the same [Dockerfile](@Dockerfile) IT would use) and, once Azure is connected, puts it live on Azure
+Container Apps with [provision.sh](@deploy/azure/provision.sh). The first time, that script builds everything the app needs:
+a storage share for the database, the Container Apps environment and the app itself from
+[containerapp.yaml](@deploy/azure/containerapp.yaml). After that it only swaps in the new image.
+
+GitHub signs in to Azure as a "robot" identity made once by [setup-access.sh](@deploy/azure/setup-access.sh). There is no
+password: GitHub proves the request comes from the main branch of this repository, and the robot may only touch the AjaxOS
+resource group. The database is a file on a network share, which can't do the fast "write-ahead" journal, so the app is told to
+use the plain one through the [sqlite_journal setting](@ajaxos/config.py:_journal_mode). The step-by-step guide is in
+[DEPLOY.md](@docs/DEPLOY.md).
+
 ### Helper scripts
 
 - [build_preview.py](@scripts/build_preview.py:build) builds the [browser preview](#the-browser-preview).

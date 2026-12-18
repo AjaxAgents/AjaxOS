@@ -9,7 +9,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY ajaxos ./ajaxos
-RUN useradd --create-home ajaxos && mkdir -p /data && chown ajaxos /data
+RUN useradd --create-home --uid 1000 ajaxos && mkdir -p /data && chown ajaxos /data
 USER ajaxos
 EXPOSE 8000
 CMD ["python", "-m", "ajaxos", "--no-browser"]

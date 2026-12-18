@@ -138,3 +138,13 @@ def test_cache_headers_keep_updates_consistent(admin):
     assert admin.get("/").headers["cache-control"] == "no-cache"
     assert admin.get("/static/js/app.js").headers["cache-control"] == "no-cache"
     assert admin.get("/api/projects").headers["cache-control"] == "no-store"
+
+
+def test_sqlite_journal_setting_only_accepts_sqlite_modes():
+    """AJAXOS_SQLITE_JOURNAL goes into a PRAGMA, so only SQLite's own journal modes are accepted."""
+    import pytest
+    from ajaxos.config import _journal_mode
+    assert _journal_mode("delete") == "DELETE" and _journal_mode(" WAL ") == "WAL"
+    for bad in ["", "off; DROP TABLE user", "wal2"]:
+        with pytest.raises(ValueError):
+            _journal_mode(bad)
