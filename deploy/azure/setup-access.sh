@@ -31,11 +31,19 @@ az identity show --resource-group "$RG" --name "$IDENTITY" --output none 2>/dev/
 PRINCIPAL_ID=$(az identity show --resource-group "$RG" --name "$IDENTITY" --query principalId --output tsv)
 
 echo "4/5  Letting GitHub ($REPO, main branch only) sign in as it..."
-az identity federated-credential show --resource-group "$RG" --identity-name "$IDENTITY" --name github-main --output none 2>/dev/null \
-  || az identity federated-credential create --resource-group "$RG" --identity-name "$IDENTITY" --name github-main \
-       --issuer https://token.actions.githubusercontent.com \
-       --subject "repo:${REPO}:ref:refs/heads/main" \
-       --audiences api://AzureADTokenExchange --output none
+# GitHub names the repository in its sign-in token either as owner/repo or, newer, with their fixed account
+# numbers (owner@123/repo@456, so a renamed or re-created repository can't inherit the access). Trust both forms,
+# for this one repository's main branch only. The numbers come from GitHub's public API.
+REPO_IDS=$(curl -fsSL "https://api.github.com/repos/${REPO}" \
+  | python3 -c 'import json,sys; r=json.load(sys.stdin); o=r["owner"]; print("%s@%s/%s@%s" % (o["login"], o["id"], r["name"], r["id"]))')
+add_subject() {  # add_subject <credential name> <subject>
+  az identity federated-credential show --resource-group "$RG" --identity-name "$IDENTITY" --name "$1" --output none 2>/dev/null \
+    || az identity federated-credential create --resource-group "$RG" --identity-name "$IDENTITY" --name "$1" \
+         --issuer https://token.actions.githubusercontent.com --subject "$2" \
+         --audiences api://AzureADTokenExchange --output none
+}
+add_subject github-main "repo:${REPO}:ref:refs/heads/main"
+add_subject github-main-ids "repo:${REPO_IDS}:ref:refs/heads/main"
 
 echo "5/5  Allowing it to manage the $RG resource group (and nothing else)..."
 RG_ID=$(az group show --name "$RG" --query id --output tsv)
