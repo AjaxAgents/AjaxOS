@@ -54,7 +54,8 @@ One-time setup (Azure owner, ~2 minutes):
 1. In the Azure portal open Cloud Shell (Bash) and run
    `curl -fsSLO https://raw.githubusercontent.com/AjaxAgents/AjaxOS/main/deploy/azure/setup-access.sh && bash setup-access.sh`.
    It switches on Container Apps, creates the `AjaxOS` resource group (East US 2) and a managed identity that
-   GitHub may sign in as **only from main of AjaxAgents/AjaxOS** (OIDC, no password), with Contributor on that
+   GitHub may sign in as **only from main of AjaxAgents/AjaxOS** (OIDC, no password; both of GitHub's subject
+   formats, owner/repo and owner@id/repo@id), with Contributor on that
    resource group only. It prints three IDs.
 2. In GitHub: Settings -> Secrets and variables -> Actions: secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
    `AZURE_SUBSCRIPTION_ID` (the printed IDs) and the variable `AZURE_DEPLOY` = `on`.
