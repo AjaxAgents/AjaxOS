@@ -28,7 +28,7 @@ export function pageHead(ctx, { title, actions = '', sub = '', crumbs } = {}) {
     <div class="grow" style="min-width:280px">
       <nav class="crumbs" aria-label="Breadcrumb">${trail.map(([label, href], i) => html`${i ? raw(icon('chevron-right', 13)) : ''}<a href="${href}">${label}</a>`)}</nav>
       <div class="page-title"><h1>${title || t?.name || ''}</h1>
-        ${t && t.source !== 'ajaxos' ? html`<span class="src" title="Where this tool's data comes from">${sourceLabel(t.source)}${mode === 'demo' ? ' (demo data)' : ''}</span>` : ''}</div>
+        ${t && t.source !== 'ajaxos' && mode !== 'off' ? html`<span class="src" title="Where this tool's data comes from">${sourceLabel(t.source)}${mode === 'demo' ? ' (demo data)' : ''}</span>` : ''}</div>
       ${sub ? html`<div class="muted" style="margin-top:4px">${sub}</div>` : ''}
     </div>
     <div class="page-actions">${actions}${howItWorks(ctx.toolId)}</div>

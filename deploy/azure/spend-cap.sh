@@ -128,14 +128,18 @@ echo "At $STOP_AT% the site switches itself off; it switches back on on the 1st 
 if [ "${1:-}" = "--test" ]; then
   # "Running/Succeeded": the running state, and whether Azure has finished the last change (it refuses a new one before).
   state() { az containerapp show --name "$APP" --resource-group "$RG" --query "join('/', [properties.runningStatus, properties.provisioningState])" --output tsv; }
-  settle() { for _ in $(seq 1 40); do [ "$(state)" = "$1/Succeeded" ] && return 0; sleep 6; done; return 1; }
+  # Wait for the app to reach "$1/Succeeded", but never more than about two minutes, then report whatever it is.
+  settle() { local end=$((SECONDS + 120)); while [ $SECONDS -lt $end ]; do [ "$(state)" = "$1/Succeeded" ] && return 0; sleep 6; done
+             echo "  (still changing after 2 minutes; check later with: az containerapp show -n $APP -g $RG --query properties.runningStatus)"; return 1; }
   echo
   echo "Test: pressing the off switch the way the budget would..."
   curl -fsS -X POST -H "Content-Type: application/json" -d '{}' "$CALLBACK" >/dev/null
+  sleep 20  # the Logic App answers at once and acts a moment later; give it time to begin before watching
   settle Stopped || true
   echo "  app is now: $(state)"
   echo "Test: pressing the monthly on switch..."
   az rest --method post --url "$ARM$RG_ID/providers/Microsoft.Logic/workflows/ajaxos-start/triggers/first_of_month/run?api-version=2019-05-01" --output none
+  sleep 20
   settle Running || true
   echo "  app is now: $(state)"
 fi

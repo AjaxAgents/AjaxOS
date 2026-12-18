@@ -15,10 +15,11 @@
 import { api } from '../core/api.js';
 import { $, debounce, el, esc, html, raw, timeAgo } from '../core/dom.js';
 import { companyLink, go, parseRoute, projectLink } from '../core/router.js';
-import { can, getPref, listen, project, setPref, state, tool, applyLookPrefs } from '../core/store.js';
+import { can, getPref, listen, project, refreshProjects, setPref, state, tool, applyLookPrefs } from '../core/store.js';
 import { sortable } from '../ui/dnd.js';
 import { icon } from '../ui/icons.js';
-import { closePopover, menu, openModal, popover, underConstruction } from '../ui/overlay.js';
+import { formModal } from '../ui/form.js';
+import { closePopover, menu, openModal, popover, toast, underConstruction } from '../ui/overlay.js';
 
 const DEFAULT_PINS = {
   admin: ['home', 'schedule', 'submittals', 'rfis', 'daily_log', 'deliveries', 'inspections', 'budget', 'status_report'],
@@ -75,9 +76,33 @@ export function openTool(t, pid) {
 /** What to say when someone opens a project tool but has no projects (a new live site, or not on any team yet). */
 export function noProjectsText() {
   const portfolio = tool('portfolio');
+  const admin = state.user.role === 'admin';
   return portfolio?.waiting_for?.length
-    ? html`<p>Projects arrive when ${portfolio.waiting_for.join(' or ')} is connected. Until then the project tools have nothing to show.</p>`
+    ? html`<p>Projects arrive when ${portfolio.waiting_for.join(' or ')} is connected.${admin ? " Until then you can add one by hand to use the tools that run on AjaxOS's own lists, like Submittal & RFI Health." : ' Until then an administrator can add projects by hand.'}</p>
+      ${admin ? html`<button class="btn btn-primary" data-add-project style="margin-top:10px">${raw(icon('plus', 16))}Add a project</button>` : ''}`
     : html`<p>You aren't on any project team yet. Ask an AjaxOS administrator to add you to one.</p>`;
+}
+
+/** Admins: add a project by hand (job number, name, client, place, stage), then open its home page. */
+export function addProjectDialog() {
+  formModal({
+    title: 'Add a project', submitLabel: 'Add project',
+    intro: html`<p class="small muted">Use the real Ajax job number: it's how the project is matched to the same job in Procore, P6 and CMiC once they're connected.</p>`,
+    fields: [
+      { name: 'number', label: 'Job number', required: true, placeholder: '24-031' },
+      { name: 'name', label: 'Project name', required: true },
+      { name: 'client', label: 'Client', span: 2 },
+      { name: 'city', label: 'City' },
+      { name: 'state', label: 'State', placeholder: 'FL' },
+      { name: 'stage', label: 'Stage', type: 'select', value: 'Construction', options: ['Preconstruction', 'Construction', 'Closeout', 'Warranty'].map((x) => [x, x]) },
+    ],
+    onSubmit: async (v) => {
+      const p = await api.post('/api/projects', v);
+      await refreshProjects();
+      toast(`${p.number} added`, 'ok');
+      go(projectLink(p.id, 'home'));
+    },
+  });
 }
 
 // ============================================================================ build
@@ -190,7 +215,8 @@ function projectMenu(anchor) {
     const cur = parseRoute().pid;
     node.innerHTML = String(html`<div class="pswitch-search"><div class="search-box">${raw(icon('search', 15))}<input class="input" placeholder="Find a project by number, name or city" aria-label="Find a project"></div></div>
       <div class="pswitch-list"></div>
-      <div class="pswitch-foot"><button class="menu-item" data-act="all">${raw(icon('layout-grid', 16))}View portfolio</button></div>`);
+      <div class="pswitch-foot"><button class="menu-item" data-act="all">${raw(icon('layout-grid', 16))}View portfolio</button>
+        ${state.user.role === 'admin' ? html`<button class="menu-item" data-act="add">${raw(icon('plus', 16))}Add a project</button>` : ''}</div>`);
     const list = node.querySelector('.pswitch-list');
     let hi = 0, shown = [];
     const draw = (q = '') => {
@@ -212,6 +238,7 @@ function projectMenu(anchor) {
     });
     list.addEventListener('click', (e) => { const b = e.target.closest('[data-pid]'); if (b) { close(); switchProject(Number(b.dataset.pid)); } });
     node.querySelector('[data-act=all]').addEventListener('click', () => { close(); go('#/portfolio'); });
+    node.querySelector('[data-act=add]')?.addEventListener('click', () => { close(); addProjectDialog(); });
   });
 }
 

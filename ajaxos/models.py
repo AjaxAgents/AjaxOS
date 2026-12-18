@@ -445,10 +445,10 @@ class ReportSnapshot(SQLModel, table=True):
 
 
 class HealthImport(SQLModel, table=True):
-    """A CSV export (schedule, submittal log or RFI log) loaded into the health tool for one project.
+    """A project's own copy of one list for the health tool (schedule, submittal log or RFI log): a CSV export, rows
+    pushed as JSON by another system, or rows typed in on the page.
 
-    Kept apart from the live Procore/P6 records on purpose: an import is for testing a job's own
-    exports, and it can never overwrite what the connectors bring in.
+    Kept apart from the live Procore/P6 records on purpose: a list can never overwrite what the connectors bring in.
     """
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -456,8 +456,9 @@ class HealthImport(SQLModel, table=True):
     kind: str  # schedule, submittals, rfis
     filename: str = ""
     rows: Any = Field(default=None, sa_column=Column(JSON))  # list of {column: text}
-    imported_at: datetime = Field(default_factory=utcnow)
+    imported_at: datetime = Field(default_factory=utcnow)  # last change
     imported_by: str = ""
+    via: str = "csv"  # how it last changed: csv (file import), api (JSON pushed by another system) or typed (on the page)
 
 
 class HealthSnapshot(SQLModel, table=True):
@@ -468,7 +469,7 @@ class HealthSnapshot(SQLModel, table=True):
     review_date: date
     created_at: datetime = Field(default_factory=utcnow)
     created_by: str = ""
-    data_source: str = "ajaxos"  # ajaxos (live records) or import (CSV files)
+    data_source: str = "live"  # where each list came from (submittal_health.source_label); older reviews: ajaxos / import
     lookahead_days: int = 42
     review_days: int = 14
     health_index: Optional[int] = None

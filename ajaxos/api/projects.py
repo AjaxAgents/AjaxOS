@@ -2,21 +2,24 @@
 
 ELI5: `/api/projects` is the list of jobs you're allowed to see, each with a few
 health numbers so the Portfolio page can colour-code them. `/api/projects/{id}`
-is one job's "about" card.
+is one job's "about" card. Projects normally arrive from Procore or CMiC; until those
+are connected, an admin can add one by hand (number, name, place) so the tools that
+run on AjaxOS's own records and lists can be used on it.
 """
 from __future__ import annotations
 
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
 from ..db import get_session
-from ..models import RFI, Activity, Company, Contact, DailyLog, Delivery, Inspection, Project, Submittal, User
+from ..models import RFI, Activity, Company, Contact, DailyLog, Delivery, Inspection, Project, ProjectMember, Submittal, User
 from ..registry import allows
-from ..security import current_user, load_project, visible_project_ids
+from ..security import current_user, load_project, require, visible_project_ids
 from ..services import status_report as sr
-from .common import row, today
+from .common import audit, row, today
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -126,3 +129,38 @@ def feed(pid: int, user: User = Depends(current_user), db: Session = Depends(get
         items.append({"date": dv.delivery_date, "kind": "delivery", "text": f"{dv.material} arrived ({dv.company})", "link": f"#/p/{pid}/deliveries"})
     items.sort(key=lambda x: x["date"], reverse=True)
     return items[:40]
+
+
+STAGES = ("Preconstruction", "Construction", "Closeout", "Warranty")
+
+
+class NewProject(BaseModel):
+    """A project an admin adds by hand: the Ajax job number, its name, client, place and stage."""
+    number: str = Field(max_length=40)
+    name: str = Field(max_length=160)
+    client: str = Field(default="", max_length=160)
+    city: str = Field(default="", max_length=80)
+    state: str = Field(default="", max_length=40)
+    stage: str = "Construction"
+
+
+@router.post("")
+def add_project(body: NewProject, user: User = Depends(require("users", "admin")), db: Session = Depends(get_session)) -> dict:
+    """Add a project by hand (admins only - the same lock as Users & Permissions). Use the real Ajax job number (it must
+    be new): it's what matches the job to the same one in Procore, P6 and CMiC once they're connected. Audited."""
+    number, name = body.number.strip(), " ".join(body.name.split())
+    if not number or not name:
+        raise HTTPException(422, "Give the job number and the project name.")
+    if body.stage not in STAGES:
+        raise HTTPException(422, f"Stage must be one of: {', '.join(STAGES)}.")
+    if db.exec(select(Project).where(Project.number == number)).first():
+        raise HTTPException(409, f"Project {number} is already here.")
+    p = Project(number=number, name=name, client=body.client.strip(), city=body.city.strip(), state=body.state.strip(),
+                stage=body.stage, source="ajaxos")
+    db.add(p)
+    db.flush()
+    db.add(ProjectMember(project_id=p.id, user_id=user.id))
+    audit(db, user, "project.create", f"{number} {name}", p.id)
+    db.commit()
+    db.refresh(p)
+    return project_card(db, p, today(), user)

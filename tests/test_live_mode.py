@@ -3,6 +3,7 @@
 ELI5: we start a second, separate AjaxOS (its own process and empty database, demo mode off, one named admin and a
 server setup code) and check that it holds nothing made-up, that the admin can set a password with the code exactly
 once, and that every tool whose system isn't connected says "to be implemented" - on the menu AND at the server.
+Then the admin adds a project by hand and uses Submittal & RFI Health on it from the project's own lists.
 It runs in its own process because the settings are read once, when AjaxOS starts.
 """
 from __future__ import annotations
@@ -37,6 +38,12 @@ with TestClient(create_app()) as c:
     out["tools"] = {t["id"]: [t["status"], t["waiting_for"]] for t in c.get("/api/meta/tools").json()["tools"]}
     out["cmic_jobs"] = [c.get("/api/cmic/jobs").status_code, c.get("/api/cmic/jobs").json()["detail"]]
     out["underbilling"] = c.get("/api/company/underbilling").status_code
+    proj = c.post("/api/projects", json={"number": "26-100", "name": "Live Test Job", "city": "Tampa", "state": "FL"}).json()
+    base = f"/api/projects/{proj['id']}/health"
+    out["put_list"] = c.put(f"{base}/lists/submittals", json={"rows": [{"id": "S-1", "title": "AHU", "status": "Open"}]}).status_code
+    rep = c.get(base).json()
+    out["health"] = [rep["sources"], rep["live_available"], rep["total_submittals"], [i["rule"] for i in rep["issues"]]]
+    out["schedule_api"] = c.get(f"/api/projects/{proj['id']}/schedule").status_code
     out["setup_again"] = c.post("/api/auth/setup", json={"email": "boss@ajaxbuilding.com", "code": "live-test-2026", "password": "another long password"}).status_code
     c.post("/api/auth/logout")
     out["login_after"] = c.post("/api/auth/login", json={"email": "boss@ajaxbuilding.com", "password": "a long enough password"}).status_code
@@ -74,3 +81,10 @@ def test_live_site_has_no_demo_data_and_waits_for_its_connectors():
     assert tools["company_reports"][0] == "construction"  # not built yet, in any mode
     assert out["cmic_jobs"][0] == 403 and "isn't turned on yet" in out["cmic_jobs"][1] and "CMiC" in out["cmic_jobs"][1]
     assert out["underbilling"] == 403
+
+    # Submittal & RFI Health works before any system is connected: an admin adds the job by hand and the tool reads
+    # the project's own lists (SRH-7 picks "list" for everything while nothing is connected).
+    assert tools["submittal_health"] == ["live", []] and out["put_list"] == 200
+    lists = {"schedule": "list", "submittals": "list", "rfis": "list"}
+    assert out["health"] == [lists, {k: False for k in lists}, 1, ["SRH-1"]]
+    assert out["schedule_api"] == 403  # the P6-fed Schedule tool still waits for P6

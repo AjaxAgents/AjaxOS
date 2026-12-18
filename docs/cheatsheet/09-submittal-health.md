@@ -36,15 +36,43 @@ The health index is rule HI-1.
 
 ### Where the data comes from
 
-By default the tool reads AjaxOS's own records (Procore's submittals and RFIs, P6's schedule) through
-[rows_from_records](@ajaxos/services/submittal_health.py:rows_from_records). A team can instead
-[import CSV exports](@ajaxos/static/js/views/submittal_health.js:importDialog) of their logs: the server reads them with
-[parse_csv](@ajaxos/services/submittal_health.py:parse_csv), which matches column names loosely ("Ball In Court" =
-ball_in_court) and refuses files with missing or repeated IDs. [import_csv](@ajaxos/api/health.py:import_csv) stores them
-per project; [templates](@ajaxos/api/health.py:templates) hands out blank templates.
+The tool reads three lists: the **schedule**, the **submittal log** and the **RFI log**. Each list has two possible
+sources, and the **Data** panel on the page shows which one each list is using
+([drawSources](@ajaxos/static/js/views/submittal_health.js:render.drawSources)):
+
+- **Live:** AjaxOS's own records, filled by the connectors: Procore's submittals and RFIs, P6's (or Outbuild's)
+  schedule. [rows_from_records](@ajaxos/services/submittal_health.py:rows_from_records) turns them into plain rows.
+- **List:** the project's own copy of that list, kept in AjaxOS ([HealthImport](@ajaxos/models.py:HealthImport)). It can
+  be filled three ways, and all three end up the same:
+  - **a CSV export** uploaded on the page ([import_csv](@ajaxos/api/health.py:import_csv), read by
+    [parse_csv](@ajaxos/services/submittal_health.py:parse_csv), with [templates](@ajaxos/api/health.py:templates) to
+    download);
+  - **rows sent by another system** as JSON ([put_list](@ajaxos/api/health.py:put_list)): the door for integrations
+    and scripts that already have the data, so nobody has to upload files by hand;
+  - **rows typed in** or deleted one at a time in the list editor
+    ([listDrawer](@ajaxos/static/js/views/submittal_health.js:listDrawer), [add_row](@ajaxos/api/health.py:add_row),
+    [delete_row](@ajaxos/api/health.py:delete_row)).
+
+  Every route checks rows the same way with [clean_rows](@ajaxos/services/submittal_health.py:clean_rows): only the
+  template's columns, column names matched loosely ("Ball In Court" = ball_in_court), an ID in every row and no ID
+  twice. Bad data gets a plain "no" saying what to fix; it's never half-stored. Lists never change the Procore or P6
+  records.
+
+**Rule SRH-7** decides the default for each list: **live** when its system is connected (or demo data stands in for
+it), otherwise **list** ([default_sources](@ajaxos/services/submittal_health.py:default_sources), using
+[live_available](@ajaxos/api/health.py:live_available)). A person can switch any list either way, and the choice is
+remembered for that project ([resolve_sources](@ajaxos/api/health.py:resolve_sources)). This is how the tool is ready
+for the APIs: a job can start today with CSV exports, and as each system is connected its list moves over to live
+data on its own, one system at a time, while the rest keep using their lists.
+
+On a live site with nothing connected yet, there are no projects either; an admin can add one by hand
+([add_project](@ajaxos/api/projects.py:add_project), from the "No projects yet" page or the project switcher) and use
+this tool on it straight away.
 
 ### Saved reviews
 
 [save_snapshot](@ajaxos/api/health.py:save_snapshot) freezes today's report as a weekly check or the monthly review
-(the [HealthSnapshot](@ajaxos/models.py:HealthSnapshot) table), so the trend line can compare weeks. The report itself is
+(the [HealthSnapshot](@ajaxos/models.py:HealthSnapshot) table), so the trend line can compare weeks. Each review
+remembers where its lists came from ([source_label](@ajaxos/services/submittal_health.py:source_label)); saving again
+for the same date and the same sources replaces that day's review rather than adding a second one. The report itself is
 built by [report](@ajaxos/api/health.py:report).

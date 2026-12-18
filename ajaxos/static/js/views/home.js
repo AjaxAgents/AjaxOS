@@ -8,6 +8,9 @@
 // starts with a sensible default (a superintendent sees field widgets first, an
 // executive sees money first).
 //
+// On a live site a widget (or a banner figure) whose system isn't connected yet says
+// what it's waiting for instead of showing zeros that look real (see `waits`).
+//
 // To add a new widget: add an entry to WIDGETS below with an id, title, icon,
 // the tool permission it needs, and a render(data) function.
 // ============================================================================
@@ -15,7 +18,7 @@
 import { api } from '../core/api.js';
 import { date, dateFull, dow, html, money, moneyShort, monthLabel, mount, parseDate, pct, raw, relDays, todayIso } from '../core/dom.js';
 import { projectLink, setQuery } from '../core/router.js';
-import { can, clearPref, getPref, setPref, state } from '../core/store.js';
+import { can, clearPref, getPref, setPref, state, tool } from '../core/store.js';
 import { statusPill } from '../shell/page.js';
 import { barChart, lineChart, segmentBar } from '../ui/charts.js';
 import { sortable } from '../ui/dnd.js';
@@ -117,7 +120,12 @@ const WIDGETS = {
   inspections: {
     title: 'Upcoming inspections', icon: 'clipboard-check', needs: 'inspections', link: 'inspections', blurb: 'Requested and scheduled AHJ inspections.',
     render: (d) => {
-      const up = d.report.field.inspections_upcoming;
+      // From the status report when it's on; otherwise straight from the Inspections list (a live site before any
+      // system is connected still has its own inspections).
+      const up = d.report ? d.report.field.inspections_upcoming : (d.inspections || [])
+        .filter((i) => ['Requested', 'Scheduled'].includes(i.status) && i.scheduled_date)
+        .map((i) => ({ type: i.inspection_type, date: i.scheduled_date, status: i.status }))
+        .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
       return { body: up.length ? html`<div class="w-list">${up.map((i) => html`<div class="w-row"><div class="w-date"><b>${parseDate(i.date).getDate()}</b><small>${dow(i.date)}</small></div>
         <div class="w-main"><b>${i.type}</b><small>${relDays(i.date)}</small></div>${statusPill(i.status)}</div>`)}</div>` : empty('Nothing requested or scheduled.') };
     },
@@ -203,6 +211,22 @@ const WIDGETS = {
   },
 };
 
+/** One line of the banner's details with separators, skipping blanks (a project added by hand may have few). */
+function metaLine(parts) {
+  const filled = parts.filter(Boolean);
+  return filled.length ? html`<div class="pmeta">${filled.map((x, i) => html`${i ? raw('<span class="sep"></span>') : ''}<span>${x}</span>`)}</div>` : '';
+}
+
+// Widgets that draw from the status report; on a live site with no system connected yet (no report) they wait too.
+const USES_REPORT = new Set(['lookahead', 'milestones', 'checks', 's_curve', 'budget_cats', 'manpower', 'rfis', 'submittals_risk', 'submittal_status']);
+
+/** On a live site: what a tool is waiting for ("Waits for Primavera P6 or Outbuild"), or '' when it's on. */
+function waits(toolId) {
+  const t = tool(toolId);
+  if (!t || t.status === 'live') return '';
+  return t.waiting_for?.length ? `Waits for ${t.waiting_for.join(' or ')}` : 'Not built yet';
+}
+
 /** A small 'nothing here' message with an icon, for an empty widget. */
 function empty(text, ic = 'circle-dot') {
   return html`<div class="empty small">${raw(icon(ic, 22))}<span>${text}</span></div>`;
@@ -229,19 +253,19 @@ export async function render(ctx) {
 
   // Load everything the widgets need in parallel; a widget whose data failed simply shows less.
   const [report, feed, dels, logs, ins, card, health] = await Promise.allSettled([
-    api.get(`/api/projects/${pid}/status-report`),
+    waits('status_report') ? Promise.resolve(null) : api.get(`/api/projects/${pid}/status-report`),
     api.get(`/api/projects/${pid}/feed`),
     can('deliveries') ? api.get(`/api/projects/${pid}/deliveries`) : Promise.resolve(null),
-    can('daily_log') ? api.get(`/api/projects/${pid}/daily-logs`) : Promise.resolve([]),
+    can('daily_log') && !waits('daily_log') ? api.get(`/api/projects/${pid}/daily-logs`) : Promise.resolve([]),
     can('inspections') ? api.get(`/api/projects/${pid}/inspections`) : Promise.resolve(null),
     can('scorecard') ? api.get(`/api/projects/${pid}/scorecard`) : Promise.resolve(null),
     can('submittal_health') ? api.get(`/api/projects/${pid}/health/summary`) : Promise.resolve(null),
   ]);
   if (!ctx.isCurrent()) return;
-  if (report.status !== 'fulfilled') throw report.reason;
+  if (report.status !== 'fulfilled' && !waits('status_report')) throw report.reason;
   const lastLog = (logs.value || []).filter((l) => l.weather).at(-1);
   const data = { report: report.value, feed: feed.value || [], deliveries: dels.value?.deliveries || [], weather: lastLog?.weather,
-    weatherDate: lastLog?.date, ahj: ins.value?.ahj, scorecard: card.value, health: health.value };
+    weatherDate: lastLog?.date, ahj: ins.value?.ahj, inspections: ins.value?.inspections, scorecard: card.value, health: health.value };
   const r = data.report;
   const money_ = can('budget');
 
@@ -250,26 +274,41 @@ export async function render(ctx) {
       <div class="pbanner" style="--h:${p.accent_hue}">
         <div class="pbig">${p.number}<small>${p.stage}</small></div>
         <div class="grow" style="min-width:0"><h1>${p.name}</h1>
-          <div class="pmeta"><span>${p.address}, ${p.city}, ${p.state}</span><span class="sep"></span><span>${p.client}</span><span class="sep"></span><span>${p.sector}</span><span class="sep"></span><span>${p.delivery_method}</span></div>
-          <div class="pmeta"><span>PM ${p.project_manager}</span><span class="sep"></span><span>Superintendent ${p.superintendent}</span><span class="sep"></span><span>PX ${p.project_executive}</span></div></div>
+          ${metaLine([[p.address, p.city, p.state].filter(Boolean).join(', '), p.client, p.sector, p.delivery_method])}
+          ${metaLine([p.project_manager && `PM ${p.project_manager}`, p.superintendent && `Superintendent ${p.superintendent}`, p.project_executive && `PX ${p.project_executive}`])}</div>
         <div class="hero-actions">
           <button class="btn" data-act="customize">${raw(icon('layout-dashboard', 16))}Customize</button>
-          ${can('status_report') ? html`<a class="btn" href="${projectLink(pid, 'status_report')}">${raw(icon('file-text', 16))}Status report</a>` : ''}
+          ${can('status_report') && !waits('status_report') ? html`<a class="btn" href="${projectLink(pid, 'status_report')}">${raw(icon('file-text', 16))}Status report</a>` : ''}
         </div>
       </div>
-      <div class="phero-stats">
-        <div class="kpi"><span class="kpi-label">Project health</span><span class="kpi-value" style="font-size:20px;margin-top:4px">${statusPill(r.health.status, TONE[r.health.status])}</span><span class="kpi-sub">${r.health.reasons[0] || 'Schedule and budget on target'}</span></div>
-        <div class="kpi"><span class="kpi-label">Complete</span><span class="kpi-value">${pct(r.schedule.pct_complete)}</span><span class="kpi-sub">plan says ${pct(r.schedule.planned_pct)}</span></div>
-        <div class="kpi"><span class="kpi-label">Forecast finish</span><span class="kpi-value">${date(r.schedule.forecast_finish)}</span>
-          <span class="kpi-sub ${r.schedule.variance_days > 0 ? 't-crit' : 't-ok'}">${r.schedule.variance_days > 0 ? `${r.schedule.variance_days} working days late` : 'on or ahead of contract'}</span></div>
-        <div class="kpi"><span class="kpi-label">Contract value</span><span class="kpi-value">${moneyShort(p.contract_value_cents)}</span><span class="kpi-sub">${money_ ? `${moneyShort(r.financial.co_pending)} pending changes` : 'incl. approved changes'}</span></div>
-        ${money_ ? html`<div class="kpi"><span class="kpi-label">Forecast vs budget</span><span class="kpi-value ${r.financial.projected_variance < 0 ? 't-crit' : ''}">${moneyShort(r.financial.projected_variance)}</span><span class="kpi-sub">${money(r.financial.cost_to_date)} spent</span></div>` : ''}
-        <div class="kpi"><span class="kpi-label">Data checks</span><span class="kpi-value">${r.checks_passed}/${r.checks.length}</span><span class="kpi-sub">systems agree</span></div>
-      </div>
+      <div class="phero-stats">${heroStats()}</div>
     </section>
     <div data-slot="bar"></div>
     <div class="dash" data-slot="dash"></div>
   </div>`);
+
+  /**
+   * The banner figures. Each comes from a system (schedule from P6, money from CMiC, checks from all of them); on a
+   * live site one whose system isn't connected shows a dash and what it waits for, never a zero that looks real.
+   */
+  function heroStats() {
+    const off = (label, why) => html`<div class="kpi"><span class="kpi-label">${label}</span><span class="kpi-value muted">—</span><span class="kpi-sub">${why}</span></div>`;
+    const sched = waits('schedule'), cost = waits('budget'), checks = waits('status_report');
+    return html`
+      ${!r ? off('Project health', checks)
+        : html`<div class="kpi"><span class="kpi-label">Project health</span><span class="kpi-value" style="font-size:20px;margin-top:4px">${statusPill(r.health.status, TONE[r.health.status])}</span><span class="kpi-sub">${r.health.reasons[0] || 'Schedule and budget on target'}</span></div>`}
+      ${sched || !r ? off('Complete', sched || checks)
+        : html`<div class="kpi"><span class="kpi-label">Complete</span><span class="kpi-value">${pct(r.schedule.pct_complete)}</span><span class="kpi-sub">plan says ${pct(r.schedule.planned_pct)}</span></div>`}
+      ${sched || !r ? off('Forecast finish', sched || checks)
+        : html`<div class="kpi"><span class="kpi-label">Forecast finish</span><span class="kpi-value">${date(r.schedule.forecast_finish)}</span>
+          <span class="kpi-sub ${r.schedule.variance_days > 0 ? 't-crit' : 't-ok'}">${r.schedule.variance_days > 0 ? `${r.schedule.variance_days} working days late` : 'on or ahead of contract'}</span></div>`}
+      ${cost || !r ? off('Contract value', cost || checks)
+        : html`<div class="kpi"><span class="kpi-label">Contract value</span><span class="kpi-value">${moneyShort(p.contract_value_cents)}</span><span class="kpi-sub">${money_ ? `${moneyShort(r.financial.co_pending)} pending changes` : 'incl. approved changes'}</span></div>`}
+      ${!money_ ? '' : cost || !r ? off('Forecast vs budget', cost || checks)
+        : html`<div class="kpi"><span class="kpi-label">Forecast vs budget</span><span class="kpi-value ${r.financial.projected_variance < 0 ? 't-crit' : ''}">${moneyShort(r.financial.projected_variance)}</span><span class="kpi-sub">${money(r.financial.cost_to_date)} spent</span></div>`}
+      ${!r ? off('Data checks', checks)
+        : html`<div class="kpi"><span class="kpi-label">Data checks</span><span class="kpi-value">${r.checks_passed}/${r.checks.length}</span><span class="kpi-sub">systems agree</span></div>`}`;
+  }
 
   const dash = ctx.main.querySelector('[data-slot=dash]');
   const bar = ctx.main.querySelector('[data-slot=bar]');
@@ -287,7 +326,11 @@ export async function render(ctx) {
     layout.forEach((w) => {
       const def = WIDGETS[w.id];
       let out;
-      try { out = def.render(data, pid); } catch (e) { console.error(e); out = { body: empty("This widget couldn't draw.") }; }
+      const waiting = waits(def.needs) || (def.needs !== 'status_report' && data.report === null && USES_REPORT.has(w.id) ? waits('status_report') : '');
+      if (waiting) out = { body: empty(`${waiting}.`, 'plug') };
+      else {
+        try { out = def.render(data, pid); } catch (e) { console.error(e); out = { body: empty("This widget couldn't draw.") }; }
+      }
       const node = document.createElement('section');
       node.className = 'panel widget';
       node.dataset.id = w.id;

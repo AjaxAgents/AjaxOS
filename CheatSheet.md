@@ -180,7 +180,7 @@ Say a project manager opens the RFIs page of project 12. Here's what happens, st
 
 1. The address bar changes to `#/p/12/rfis`. The [router](ajaxos/static/js/core/router.js#L17-L25) reads
    that address and works out "project 12, tool rfis".
-2. [The website's start-up file](ajaxos/static/js/app.js#L97-L132) checks the tool exists and that this person
+2. [The website's start-up file](ajaxos/static/js/app.js#L100-L135) checks the tool exists and that this person
    may open it, then loads [the RFIs page](ajaxos/static/js/views/rfis.js#L24-L143).
 3. The page asks the server for the list with [api.get](ajaxos/static/js/core/api.js#L19-L44). Every request
    carries the person's sign-in cookie and a safety header.
@@ -344,16 +344,16 @@ It lives in the server's memory, which is fine because AjaxOS runs as one proces
 Every person has one **role**: administrator, executive, project manager, superintendent, scheduler or viewer.
 The [ROLES](ajaxos/registry.py#L26-L33) list describes them.
 
-Every tool is listed once in [the registry](ajaxos/registry.py#L64-L150) with the level each role gets: none, read,
-write or admin. [permission](ajaxos/registry.py#L188-L199) looks it up. The clever part is that **the menus and
-the server read the same list**: the website draws its Tools menu from [tools_for](ajaxos/registry.py#L247-L265),
-and the server's guard checks [user_allows](ajaxos/registry.py#L242-L244). So a menu can never show a door
+Every tool is listed once in [the registry](ajaxos/registry.py#L64-L152) with the level each role gets: none, read,
+write or admin. [permission](ajaxos/registry.py#L190-L201) looks it up. The clever part is that **the menus and
+the server read the same list**: the website draws its Tools menu from [tools_for](ajaxos/registry.py#L249-L267),
+and the server's guard checks [user_allows](ajaxos/registry.py#L244-L246). So a menu can never show a door
 the server won't open, or the other way round.
 
 Every route is protected by a guard made by [require](ajaxos/security.py#L153-L174), like
 `Depends(require("rfis", "write"))`. The [guard](ajaxos/security.py#L160-L172) answers 403 ("not allowed")
 before the route even starts if your role isn't high enough, or if the tool isn't turned on yet
-([tool_status](ajaxos/registry.py#L176-L181), see [live mode](#live-mode-no-demo-data)).
+([tool_status](ajaxos/registry.py#L178-L183), see [live mode](#live-mode-no-demo-data)).
 
 ### Project teams
 
@@ -367,14 +367,14 @@ even learn the project exists.
 
 CMiC data comes from the company's data mart, and the connection to it sees every job. So the CMiC tools
 (Underbilling, CMiC Data, My CMiC Jobs) carry an extra lock in the registry: `gate="cmic"`. The lock is checked by
-[gate_open](ajaxos/registry.py#L216-L230):
+[gate_open](ajaxos/registry.py#L218-L232):
 
 - If an admin set your CMiC access to **Always** or **Never**, that wins.
 - Otherwise you pass only if your sign-in email ends in an approved company domain, compared exactly by
-  [email_domain](ajaxos/registry.py#L207-L213). `pat@ajaxbuildingcompany.com` passes;
+  [email_domain](ajaxos/registry.py#L209-L215). `pat@ajaxbuildingcompany.com` passes;
   `pat@ajaxbuildingcompany.com.evil.example` and `ajaxbuildingcompany.com` (no @) don't.
 
-The lock sits on top of the role: [user_permission](ajaxos/registry.py#L233-L239) gives "none" when the
+The lock sits on top of the role: [user_permission](ajaxos/registry.py#L235-L241) gives "none" when the
 lock is shut, whatever the role says. When the role would allow it but the email doesn't, the guard says so
 plainly ("CMiC data is only for people signed in with an Ajax company email"). The approved domains come from
 the `AJAXOS_CMIC_EMAIL_DOMAINS` [setting](ajaxos/config.py#L77-L161).
@@ -382,7 +382,7 @@ the `AJAXOS_CMIC_EMAIL_DOMAINS` [setting](ajaxos/config.py#L77-L161).
 ### Money is hidden from roles without Budget
 
 Superintendents, schedulers and viewers can't open Budget, so they must never receive job-cost figures, even
-inside other pages. The project cards drop money fields for them in [project_card](ajaxos/api/projects.py#L27-L61),
+inside other pages. The project cards drop money fields for them in [project_card](ajaxos/api/projects.py#L30-L64),
 and the status report removes them with [redact](ajaxos/api/reports.py#L26-L39). Any new money field must be added
 to those two places.
 
@@ -401,7 +401,7 @@ read them on the Users & Permissions page.
   CMiC access (by email domain, always, or never) with [change_user](ajaxos/api/admin.py#L129-L149). Each change
   is audited. **Add person** and **New code** hand out [setup codes](#first-sign-in-setup-codes); the Sign-in column
   shows who is active, who holds an unused code, and who has no password yet.
-- **The role-by-tool grid**, from [permission_matrix](ajaxos/registry.py#L268-L274). Tools behind the CMiC
+- **The role-by-tool grid**, from [permission_matrix](ajaxos/registry.py#L270-L276). Tools behind the CMiC
   lock carry a "company email" tag.
 - **The audit trail**, from [audit_log](ajaxos/api/admin.py#L152-L158).
 
@@ -428,11 +428,11 @@ shared shape is what lets AjaxOS compare Procore with P6 with CMiC.
   [Delivery](ajaxos/models.py#L310-L329), [AHJ](ajaxos/models.py#L332-L340), [Inspection](ajaxos/models.py#L343-L360).
 - **Money:** [BudgetLine](ajaxos/models.py#L366-L378), [ChangeOrder](ajaxos/models.py#L381-L393),
   [BillingPeriod](ajaxos/models.py#L396-L410).
-- **CMiC month-ends:** [CmicExportLoad](ajaxos/models.py#L519-L536), [CmicJobRecord](ajaxos/models.py#L539-L550),
-  [IssuedSchedule](ajaxos/models.py#L553-L562), [CmicReport](ajaxos/models.py#L565-L578).
-- **Reports and reviews:** [ReportSnapshot](ajaxos/models.py#L432-L441), [HealthImport](ajaxos/models.py#L447-L460),
-  [HealthSnapshot](ajaxos/models.py#L463-L481), [ScorecardItem](ajaxos/models.py#L487-L497),
-  [ScorecardEntry](ajaxos/models.py#L500-L513).
+- **CMiC month-ends:** [CmicExportLoad](ajaxos/models.py#L520-L537), [CmicJobRecord](ajaxos/models.py#L540-L551),
+  [IssuedSchedule](ajaxos/models.py#L554-L563), [CmicReport](ajaxos/models.py#L566-L579).
+- **Reports and reviews:** [ReportSnapshot](ajaxos/models.py#L432-L441), [HealthImport](ajaxos/models.py#L447-L461),
+  [HealthSnapshot](ajaxos/models.py#L464-L482), [ScorecardItem](ajaxos/models.py#L488-L498),
+  [ScorecardEntry](ajaxos/models.py#L501-L514).
 - **Connector runs:** [SyncRun](ajaxos/models.py#L416-L426).
 
 ### Three tidy habits
@@ -458,13 +458,13 @@ or dropped, because that would break older databases and lose data.
 ## The website's frame
 
 The whole website is [one HTML page](ajaxos/static/index.html). It loads the styles and starts
-[app.js](ajaxos/static/js/app.js#L58-L80). Nothing is "built" or "compiled": the browser runs the script files as
+[app.js](ajaxos/static/js/app.js#L58-L83). Nothing is "built" or "compiled": the browser runs the script files as
 they are. There are no outside libraries and nothing is fetched from the internet, which keeps it fast and safe.
 
 ### Pages without page loads
 
 When you click a link like `#/p/12/submittals`, the browser doesn't load a new page. The
-[router](ajaxos/static/js/core/router.js#L17-L25) reads the part after `#`, and [route](ajaxos/static/js/app.js#L97-L132)
+[router](ajaxos/static/js/core/router.js#L17-L25) reads the part after `#`, and [route](ajaxos/static/js/app.js#L100-L135)
 loads that tool's script from the [VIEWS](ajaxos/static/js/app.js#L22-L47) list and asks it to draw itself. Back and
 forward buttons work for free. Links are made with [projectLink](ajaxos/static/js/core/router.js#L44) and
 [companyLink](ajaxos/static/js/core/router.js#L46). [setQuery](ajaxos/static/js/core/router.js#L34-L41)
@@ -506,15 +506,15 @@ Dates are read as local dates by [parseDate](ajaxos/static/js/core/dom.js#L100-L
 
 ### The shell: top bar and rail
 
-The frame that stays put while pages change is drawn by [buildShell](ajaxos/static/js/shell/shell.js#L84-L121):
+The frame that stays put while pages change is drawn by [buildShell](ajaxos/static/js/shell/shell.js#L109-L146):
 
-- **Top bar:** the company and [project switcher](ajaxos/static/js/shell/shell.js#L187-L216), the
-  [Tools menu](ajaxos/static/js/shell/shell.js#L229-L271) (star a tool to pin it), [search](ajaxos/static/js/shell/shell.js#L363-L424)
+- **Top bar:** the company and [project switcher](ajaxos/static/js/shell/shell.js#L212-L243), the
+  [Tools menu](ajaxos/static/js/shell/shell.js#L256-L298) (star a tool to pin it), [search](ajaxos/static/js/shell/shell.js#L390-L451)
   (press `/` or Ctrl+K; it searches with [the search route](ajaxos/api/meta.py#L116-L152)),
-  [notifications](ajaxos/static/js/shell/shell.js#L342-L360), the [help menu](ajaxos/static/js/shell/shell.js#L297-L305)
-  and [your account menu](ajaxos/static/js/shell/shell.js#L274-L286) (dark or light theme, compact rows, reset pinned tools).
-- **Rail (left):** your [pinned tools](ajaxos/static/js/shell/shell.js#L35), drawn by
-  [renderRail](ajaxos/static/js/shell/shell.js#L135-L174). Drag them into any order or collapse the rail for more room.
+  [notifications](ajaxos/static/js/shell/shell.js#L369-L387), the [help menu](ajaxos/static/js/shell/shell.js#L324-L332)
+  and [your account menu](ajaxos/static/js/shell/shell.js#L301-L313) (dark or light theme, compact rows, reset pinned tools).
+- **Rail (left):** your [pinned tools](ajaxos/static/js/shell/shell.js#L36), drawn by
+  [renderRail](ajaxos/static/js/shell/shell.js#L160-L199). Drag them into any order or collapse the rail for more room.
 
 ### Building blocks every page shares
 
@@ -559,28 +559,28 @@ it is against the plan, whether it will finish on time, and (if you're allowed t
 over budget. Switch to [the table view](ajaxos/static/js/views/portfolio.js#L92-L115) to sort and filter; your
 choice is remembered.
 
-The cards come from [list_projects](ajaxos/api/projects.py#L64-L70), which returns only projects you can see,
-each built by [project_card](ajaxos/api/projects.py#L27-L61). That function also leaves out the money for roles
+The cards come from [list_projects](ajaxos/api/projects.py#L67-L73), which returns only projects you can see,
+each built by [project_card](ajaxos/api/projects.py#L30-L64). That function also leaves out the money for roles
 without Budget access. The coloured dot is the project's health, drawn by
-[healthDot](ajaxos/static/js/shell/shell.js#L226): green on track, amber at risk, red behind. The health
+[healthDot](ajaxos/static/js/shell/shell.js#L253): green on track, amber at risk, red behind. The health
 verdict itself comes from [the status report's traffic light](ajaxos/services/status_report.py#L317-L333).
 
 ### Project Home: your own dashboard
 
-Each project opens on [Project Home](ajaxos/static/js/views/home.js#L212-L344): a banner saying how the job is doing,
+Each project opens on [Project Home](ajaxos/static/js/views/home.js#L236-L387): a banner saying how the job is doing,
 then a grid of **widgets** (small cards like "Next 3 weeks", "Deliveries today", "Cost curve").
 
-- Every widget is described once in [WIDGETS](ajaxos/static/js/views/home.js#L43-L204): its title, icon, which tool
+- Every widget is described once in [WIDGETS](ajaxos/static/js/views/home.js#L46-L212): its title, icon, which tool
   it needs (so you never see a widget for a tool you can't open), and how it draws itself.
-- Each role starts with a sensible layout from [DEFAULTS](ajaxos/static/js/views/home.js#L29-L36). A
+- Each role starts with a sensible layout from [DEFAULTS](ajaxos/static/js/views/home.js#L32-L39). A
   superintendent starts with the look-ahead, weather and deliveries; an executive with the cost curve and budget.
 - Press **Customize** to drag widgets around with [sortable](ajaxos/static/js/ui/dnd.js#L16-L87), resize them,
   remove them, or add more from the gallery. The layout is saved as one of your
   [preferences](ajaxos/static/js/core/store.js#L69-L74), so it's yours on every computer.
 - A widget added to AjaxOS later is shown to each person once if their role's default has it
-  ([INTRODUCED](ajaxos/static/js/views/home.js#L39)); after that it's theirs to keep or remove.
+  ([INTRODUCED](ajaxos/static/js/views/home.js#L42)); after that it's theirs to keep or remove.
 
-The "Recent activity" widget reads the project's [feed](ajaxos/api/projects.py#L101-L128), which is built from the records
+The "Recent activity" widget reads the project's [feed](ajaxos/api/projects.py#L104-L131), which is built from the records
 themselves (new RFIs, approved submittals, deliveries...), newest first.
 
 To add a widget: add an entry to `WIDGETS`, and optionally to `DEFAULTS` for the roles that should get it.
@@ -686,18 +686,18 @@ first, soonest first, each with the reason.
 
 ### What you see
 
-[The page](ajaxos/static/js/views/submittal_health.js#L29-L185) shows a 0-100 **health index**, counts by severity, the
+[The page](ajaxos/static/js/views/submittal_health.js#L44-L226) shows a 0-100 **health index**, counts by severity, the
 risk queue, and a trend line from saved reviews. Two settings change the maths and are remembered for you:
 
 - **Look-ahead:** how far ahead to look (42 days by default).
 - **Review allowance:** how many days the design team gets to review a submittal (14 by default).
 
-["How it's scored"](ajaxos/static/js/views/submittal_health.js#L223-L237) explains each rule in plain words.
+["How it's scored"](ajaxos/static/js/views/submittal_health.js#L307-L322) explains each rule in plain words.
 
 ### The rules
 
-The engine is [analyze](ajaxos/services/submittal_health.py#L98-L174). For each open item it finds the activity it feeds
-and that activity's start (the **need-by date**), then records any problem with [flag](ajaxos/services/submittal_health.py#L106-L116):
+The engine is [analyze](ajaxos/services/submittal_health.py#L109-L185). For each open item it finds the activity it feeds
+and that activity's start (the **need-by date**), then records any problem with [flag](ajaxos/services/submittal_health.py#L117-L127):
 
 | Rule | Severity | Means |
 | --- | --- | --- |
@@ -706,26 +706,54 @@ and that activity's start (the **need-by date**), then records any problem with 
 | SRH-3 | Critical | The latest safe date to submit (need-by minus lead time minus review) has passed. |
 | SRH-4 | At risk | It's with the design team and the review allowance is used up. |
 | SRH-5 | At risk | An RFI's response due date has passed. |
-| SRH-6 | At risk / Watch | Needed soon (At risk within [NEAR_DAYS](ajaxos/services/submittal_health.py#L37), otherwise Watch). |
+| SRH-6 | At risk / Watch | Needed soon (At risk within [NEAR_DAYS](ajaxos/services/submittal_health.py#L44), otherwise Watch). |
 
-"Done" is read loosely from whatever the status says by [submittal_closed](ajaxos/services/submittal_health.py#L76-L81)
-and [rfi_closed](ajaxos/services/submittal_health.py#L84-L87), because exports word statuses differently.
+"Done" is read loosely from whatever the status says by [submittal_closed](ajaxos/services/submittal_health.py#L87-L92)
+and [rfi_closed](ajaxos/services/submittal_health.py#L95-L98), because exports word statuses differently.
 The health index is rule HI-1.
 
 ### Where the data comes from
 
-By default the tool reads AjaxOS's own records (Procore's submittals and RFIs, P6's schedule) through
-[rows_from_records](ajaxos/services/submittal_health.py#L180-L194). A team can instead
-[import CSV exports](ajaxos/static/js/views/submittal_health.js#L188-L220) of their logs: the server reads them with
-[parse_csv](ajaxos/services/submittal_health.py#L209-L235), which matches column names loosely ("Ball In Court" =
-ball_in_court) and refuses files with missing or repeated IDs. [import_csv](ajaxos/api/health.py#L131-L147) stores them
-per project; [templates](ajaxos/api/health.py#L162-L165) hands out blank templates.
+The tool reads three lists: the **schedule**, the **submittal log** and the **RFI log**. Each list has two possible
+sources, and the **Data** panel on the page shows which one each list is using
+([drawSources](ajaxos/static/js/views/submittal_health.js#L149-L171)):
+
+- **Live:** AjaxOS's own records, filled by the connectors: Procore's submittals and RFIs, P6's (or Outbuild's)
+  schedule. [rows_from_records](ajaxos/services/submittal_health.py#L191-L205) turns them into plain rows.
+- **List:** the project's own copy of that list, kept in AjaxOS ([HealthImport](ajaxos/models.py#L447-L461)). It can
+  be filled three ways, and all three end up the same:
+  - **a CSV export** uploaded on the page ([import_csv](ajaxos/api/health.py#L201-L214), read by
+    [parse_csv](ajaxos/services/submittal_health.py#L284-L302), with [templates](ajaxos/api/health.py#L302-L305) to
+    download);
+  - **rows sent by another system** as JSON ([put_list](ajaxos/api/health.py#L244-L257)): the door for integrations
+    and scripts that already have the data, so nobody has to upload files by hand;
+  - **rows typed in** or deleted one at a time in the list editor
+    ([listDrawer](ajaxos/static/js/views/submittal_health.js#L272-L304), [add_row](ajaxos/api/health.py#L265-L283),
+    [delete_row](ajaxos/api/health.py#L286-L299)).
+
+  Every route checks rows the same way with [clean_rows](ajaxos/services/submittal_health.py#L253-L281): only the
+  template's columns, column names matched loosely ("Ball In Court" = ball_in_court), an ID in every row and no ID
+  twice. Bad data gets a plain "no" saying what to fix; it's never half-stored. Lists never change the Procore or P6
+  records.
+
+**Rule SRH-7** decides the default for each list: **live** when its system is connected (or demo data stands in for
+it), otherwise **list** ([default_sources](ajaxos/services/submittal_health.py#L208-L210), using
+[live_available](ajaxos/api/health.py#L40-L45)). A person can switch any list either way, and the choice is
+remembered for that project ([resolve_sources](ajaxos/api/health.py#L48-L63)). This is how the tool is ready
+for the APIs: a job can start today with CSV exports, and as each system is connected its list moves over to live
+data on its own, one system at a time, while the rest keep using their lists.
+
+On a live site with nothing connected yet, there are no projects either; an admin can add one by hand
+([add_project](ajaxos/api/projects.py#L147-L166), from the "No projects yet" page or the project switcher) and use
+this tool on it straight away.
 
 ### Saved reviews
 
-[save_snapshot](ajaxos/api/health.py#L92-L109) freezes today's report as a weekly check or the monthly review
-(the [HealthSnapshot](ajaxos/models.py#L463-L481) table), so the trend line can compare weeks. The report itself is
-built by [report](ajaxos/api/health.py#L61-L73).
+[save_snapshot](ajaxos/api/health.py#L135-L158) freezes today's report as a weekly check or the monthly review
+(the [HealthSnapshot](ajaxos/models.py#L464-L482) table), so the trend line can compare weeks. Each review
+remembers where its lists came from ([source_label](ajaxos/services/submittal_health.py#L213-L220)); saving again
+for the same date and the same sources replaces that day's review rather than adding a second one. The report itself is
+built by [report](ajaxos/api/health.py#L99-L115).
 
 [Back to contents](#contents)
 
@@ -846,7 +874,7 @@ BigQuery ([refresh_from_bigquery](ajaxos/api/underbilling.py#L121-L142)). Either
    Rounding copies JavaScript exactly ([_int](ajaxos/services/underbilling_report.py#L361-L367)) so AjaxOS and BGI never differ by a cent.
 3. Each job's sub-jobs are read from the `SUBJOB_DETAIL` column by [parse_subjobs](ajaxos/services/underbilling_report.py#L247-L274).
 4. [store_export](ajaxos/services/cmic_snapshots.py#L73-L96) keeps it as that month's figures: one
-   [CmicExportLoad](ajaxos/models.py#L519-L536) and one [CmicJobRecord](ajaxos/models.py#L539-L550) per job, kept
+   [CmicExportLoad](ajaxos/models.py#L520-L537) and one [CmicJobRecord](ajaxos/models.py#L540-L551) per job, kept
    *exactly* as CMiC gave it so every rule can be re-run later. Loading a month again replaces it.
 
 ### Don't trust the file: re-do every formula
@@ -940,7 +968,7 @@ report**: the same jobs and the same sections. From there you can add any job, r
 follow, or start empty. Pick the month-end and sections (summary table, every formula per job, AP by category, sub-jobs,
 underbilled by month) and build it.
 
-- [create_report](ajaxos/api/cmic.py#L186-L200) saves the report's *choices* (a [CmicReport](ajaxos/models.py#L565-L578)):
+- [create_report](ajaxos/api/cmic.py#L186-L200) saves the report's *choices* (a [CmicReport](ajaxos/models.py#L566-L579)):
   title, month-end, jobs and sections. That saved choice is what the next report starts from.
 - The figures are never stored in the report. [report_data](ajaxos/api/cmic.py#L210-L218) rebuilds them from the stored
   CMiC export every time you [open the report](ajaxos/static/js/views/cmic_mine.js#L117-L151), so a report can never
@@ -1043,7 +1071,7 @@ item for you: a person confirms it.
 A phone book, with search, that stays in step with Procore.
 
 - **Project Directory** ([renderProject](ajaxos/static/js/views/directory.js#L39-L48)): the Ajax team on the job and
-  every company working on it. [directory](ajaxos/api/projects.py#L80-L93) finds the companies from the schedule
+  every company working on it. [directory](ajaxos/api/projects.py#L83-L96) finds the companies from the schedule
   (whoever owns activities) and adds their contacts.
 - **Company Directory** ([renderCompany](ajaxos/static/js/views/directory.js#L51-L58)): every subcontractor, supplier
   and design firm, from [companies](ajaxos/api/admin.py#L161-L168).
@@ -1175,12 +1203,16 @@ With `AJAXOS_DEMO_MODE=0` AjaxOS is in **live mode**, the way the real site runs
 
 Tools whose outside system isn't connected yet don't show an empty page; they show the same hazard tape as an unbuilt
 tool, saying what they're waiting for ("starts working when Procore is connected"). Each tool's
-[needs](ajaxos/registry.py#L161-L163) come from its data source (Portfolio needs Procore or CMiC, because that's where
-projects come from); [waiting_for](ajaxos/registry.py#L166-L173) checks which of them is connected, and
-[tool_status](ajaxos/registry.py#L176-L181) turns that into "live" or "construction". The menus and the server's
+[needs](ajaxos/registry.py#L163-L165) come from its data source (Portfolio needs Procore or CMiC, because that's where
+projects come from); [waiting_for](ajaxos/registry.py#L168-L175) checks which of them is connected, and
+[tool_status](ajaxos/registry.py#L178-L183) turns that into "live" or "construction". The menus and the server's
 guard both ask tool_status, so a waiting tool can't be opened by typing its address either. Tools that run on AjaxOS's
-own records (Users, Integrations, AHJ Portals, the CheatSheet, Deliveries, Inspections) work from day one. With no
-projects yet, project tools say so instead of opening ([noProjects](ajaxos/static/js/shell/page.js#L56-L59)).
+own records (Users, Integrations, AHJ Portals, the CheatSheet, Deliveries, Inspections) work from day one, and so
+does [Submittal & RFI Health](#where-the-data-comes-from), which can run on a project's own lists. With no projects yet,
+project tools say so instead of opening ([noProjects](ajaxos/static/js/shell/page.js#L56-L59)), and an admin can
+add a project by hand ([addProjectDialog](ajaxos/static/js/shell/shell.js#L87-L106)). The Status Report needs at
+least one system to cross-check, so it waits too, and Project Home shows a dash with what each figure waits for rather
+than zeros that look real ([waits](ajaxos/static/js/views/home.js#L224-L228)).
 
 One more lock, **ACC-6**: demo data only ever goes into a demo database, meaning an empty one or one holding nobody but
 demo people ([is_demo_database](ajaxos/services/accounts.py#L149-L155)). So switching demo mode on by mistake
@@ -1232,7 +1264,7 @@ with `## Title`, and may say which AjaxOS pages open it with a hidden line like 
 To link words to code, write the link with an `@` and the *name* of the code, not a line number:
 
 ```
-the [gate](ajaxos/registry.py#L216-L230) checks your email
+the [gate](ajaxos/registry.py#L218-L232) checks your email
 the whole [settings file](ajaxos/config.py)
 a method: [save](ajaxos/static/js/ui/table.js#L51-L53)
 a line containing some text: [the CSP](@ajaxos/main.py:"CSP =")
@@ -1340,13 +1372,13 @@ Two more one-time scripts, run in Azure Cloud Shell:
 
 ## Tools on the way
 
-Every tool AjaxOS will have is already in [the registry](ajaxos/registry.py#L64-L150), even before it's built. Unbuilt
+Every tool AjaxOS will have is already in [the registry](ajaxos/registry.py#L64-L152), even before it's built. Unbuilt
 tools are marked `status="construction"`. They show up in the Tools menu so people can see what's coming, and opening one
 shows a popup with yellow-and-black hazard tape: **Under Construction, Not Yet Implemented**, with what the tool will do
 and where its data will come from.
 
 - Any button anywhere can open that popup by carrying `data-uc="Feature name"`. One listener for the whole site, in
-  [boot](ajaxos/static/js/app.js#L58-L80), catches the click and calls [underConstruction](ajaxos/static/js/ui/overlay.js#L63-L77).
+  [boot](ajaxos/static/js/app.js#L58-L83), catches the click and calls [underConstruction](ajaxos/static/js/ui/overlay.js#L63-L77).
 - Opening an unbuilt tool by link shows the same message as a full page ([construction.js](ajaxos/static/js/views/construction.js#L16-L33)),
   so a shared link to a future tool still explains itself.
 
@@ -1370,7 +1402,7 @@ Every rule AjaxOS applies has an ID and a test. If a number looks wrong, find it
 | S1-S6 | Building the month-end underbilling schedule | [schedule_from_exports](ajaxos/services/underbilling_report.py#L472-L502), [build_report](ajaxos/services/underbilling_report.py#L510-L564) |
 | X0-X1 | An issued schedule against CMiC | [build_report](ajaxos/services/underbilling_report.py#L510-L564) |
 | R01-R10 | Delivery booking (Granted) | [evaluate](ajaxos/services/deliveries.py#L57-L137) |
-| SRH-1 to SRH-6, HI-1 | Submittal & RFI health | [analyze](ajaxos/services/submittal_health.py#L98-L174) |
+| SRH-1 to SRH-6, HI-1 | Submittal & RFI health | [analyze](ajaxos/services/submittal_health.py#L109-L185) |
 | SC-1 to SC-3 | Monthly scorecard due dates, status, score | [due_date](ajaxos/services/scorecard.py#L69-L72), [status](ajaxos/services/scorecard.py#L75-L79), [stats](ajaxos/services/scorecard.py#L82-L87) |
 | SCH, SUB, FIN, X-1, FLD | The status report's fact-check | [run_checks](ajaxos/services/status_report.py#L260-L311) |
 | BQ-1 to BQ-5 | BigQuery read-only locks | [check](ajaxos/connectors/bigquery.py#L317-L347) |
@@ -1436,7 +1468,7 @@ What each file is for, in its own words (the comment at the top of the file).
 | [ajaxos/api/common.py](ajaxos/api/common.py) | Small helpers shared by every API module. |
 | [ajaxos/api/field.py](ajaxos/api/field.py) | Field routes: Daily Logs, Deliveries and Inspections - the superintendent's day. |
 | [ajaxos/api/financials.py](ajaxos/api/financials.py) | Money routes: budget, change orders, and billing & cash (the company underbilling schedule is api/underbilling.py). |
-| [ajaxos/api/health.py](ajaxos/api/health.py) | Submittal & RFI health routes: the live exception report, saved reviews, and CSV imports. |
+| [ajaxos/api/health.py](ajaxos/api/health.py) | Submittal & RFI health routes: the live exception report, saved reviews, and the project's own lists. |
 | [ajaxos/api/meta.py](ajaxos/api/meta.py) | App-wide information: the tool list, roles, preferences, notifications and search. |
 | [ajaxos/api/pm.py](ajaxos/api/pm.py) | Project-management routes: Submittals and RFIs (Procore's two busiest tools). |
 | [ajaxos/api/projects.py](ajaxos/api/projects.py) | Projects: the portfolio list, one project's details, its team, and its activity feed. |
@@ -1509,7 +1541,7 @@ What each file is for, in its own words (the comment at the top of the file).
 | [ajaxos/static/js/views/schedule.js](ajaxos/static/js/views/schedule.js) | Schedule: a fast Gantt chart of the CPM schedule (P6 / Outbuild). each row is an activity; its bar runs from start to finish on the calendar along the top. Red bars are on the CRITICAL PATH (zero or negative float - if they slip, the job slips). The darker part of a bar is the work already done. Thin grey bars underneath are the original plan (baseline). Lines between bars are the logic ("this can't start until that finishes"). |
 | [ajaxos/static/js/views/scorecard.js](ajaxos/static/js/views/scorecard.js) | Monthly Scorecard: the deliverables each project owes the region every month. a checklist per project per month (schedule update, cost review, RFI and submittal health report, client report...). Tick an item once the team has verified it exists, move its due date, leave a note or link. History shows how past months ended; Regional lines up every project for one month. Where AjaxOS already holds proof (a saved health review, a saved status report) it shows that next to the item, but never ticks it for you. Rules SC-1..3 live in services/scorecard.py. |
 | [ajaxos/static/js/views/status_report.js](ajaxos/static/js/views/status_report.js) | Project Status Report: one validated report built from every system. press the page open and the report is built from the latest data - schedule from P6, submittals/RFIs/logs from Procore, money from CMiC - then fact-checked (do the systems agree?). "Save snapshot" freezes a copy with today's date so last month's report never changes. "Print / PDF" uses the browser's print dialog with a clean, paper-friendly layout. |
-| [ajaxos/static/js/views/submittal_health.js](ajaxos/static/js/views/submittal_health.js) | Submittal & RFI Health: which open submittals and RFIs threaten the work. every open submittal and RFI is lined up against the date the work it feeds needs it. The risk queue lists the ones in trouble - Critical first, soonest first - and says why (rule SRH-1..6, services/submittal_health.py). The health index is a quick 0-100 signal. Save a review each week or month to build the trend. "Import CSV" loads a job's own exports to test them (kept apart from the live Procore / P6 records). |
+| [ajaxos/static/js/views/submittal_health.js](ajaxos/static/js/views/submittal_health.js) | Submittal & RFI Health: which open submittals and RFIs threaten the work. every open submittal and RFI is lined up against the date the work it feeds needs it. The risk queue lists the ones in trouble - Critical first, soonest first - and says why (rule SRH-1..6, services/submittal_health.py). The health index is a quick 0-100 signal. Save a review each week or month to build the trend. |
 | [ajaxos/static/js/views/submittals.js](ajaxos/static/js/views/submittals.js) | Submittals: the register, tied to the schedule. a submittal is the paperwork (product data, shop drawings, samples) a subcontractor sends for the architect's approval before buying or building something. Procore tracks WHERE each one is; AjaxOS also knows WHEN it's needed - because each submittal is linked to the schedule activity it feeds. So the register can warn "approval + 150-day lead time lands 12 days after the rooftop units are supposed to be set" long before anyone's standing on a roof waiting. |
 | [ajaxos/static/js/views/underbilling.js](ajaxos/static/js/views/underbilling.js) | Underbilling: the month-end Adjusted Underbillings schedule, from CMiC. "underbilled" means a job has cost more than we've billed the owner - we're carrying it on our own money. Each month CMiC's UNDERBILLING_CASHPOSITION export lists every job; this page builds the CFO's schedule from it with the BGI rules (services/underbilling_report.py): who's underbilled, by section, what changed since last month (from last month's stored export), and a data check that re-does every formula instead of trusting the file. Click a job to see each formula worked out and its AP split by category. Finance loads the month's export (.xlsx / .csv, or straight from BigQuery) and can download the whole report as Excel. |
 | [deploy/azure/containerapp.yaml](deploy/azure/containerapp.yaml) | The AjaxOS container app, as Azure Container Apps should run it. Used once, the first time provision.sh creates it. the recipe for the box that runs AjaxOS in Azure: which image, how much computer (half a CPU, 1 GB), its settings, and a network drive (Azure Files) mounted at /data so the database survives restarts. Exactly one copy runs at most (SQLite wants a single writer), and none while nobody's using it (it wakes on the first visit). The __WORDS__ are filled in by provision.sh; the session key is made fresh and never stored here. |
@@ -1540,6 +1572,7 @@ What each file is for, in its own words (the comment at the top of the file).
 | [tests/test_cheatsheet.py](tests/test_cheatsheet.py) | The CheatSheet stays complete and true to the code. |
 | [tests/test_cmic_access.py](tests/test_cmic_access.py) | Who may see CMiC data, and the CMiC Data / My CMiC Jobs pages. |
 | [tests/test_cpm.py](tests/test_cpm.py) | Tests for the CPM engine. Small hand-checkable schedules, so a person can verify every number. |
+| [tests/test_health_lists.py](tests/test_health_lists.py) | Submittal & RFI Health: the project's own lists, where each list comes from (SRH-7), and adding projects by hand. |
 | [tests/test_health_scorecard.py](tests/test_health_scorecard.py) | Tests for the Submittal & RFI Health rules (SRH-1..6, HI-1) and the monthly scorecard (SC-1..3). |
 | [tests/test_live_mode.py](tests/test_live_mode.py) | Live mode: AjaxOS with demo mode off, as the real site runs before any outside system is connected. |
 | [tests/test_preview_bridge.py](tests/test_preview_bridge.py) | The browser-preview bridge must drive the real app without a network server. |
@@ -1682,19 +1715,31 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`_imports()`](ajaxos/api/health.py#L27-L29) | The CSV lists someone imported for this project (submittals, RFIs, schedule), by kind. |
-| [`build()`](ajaxos/api/health.py#L32-L44) | Run the health rules on either the live records or the imported files. |
-| [`_check_params()`](ajaxos/api/health.py#L47-L53) | Refuse nonsense settings: the data source must be AjaxOS or an import, the look-ahead 1-365 days, the review allowance 0-180 days. |
-| [`snapshot_out()`](ajaxos/api/health.py#L56-L58) | A saved health snapshot without its bulky stored copy of every row. |
-| [`report()`](ajaxos/api/health.py#L61-L73) | `GET /api/projects/{pid}/health` The Submittal & RFI Health report for a project: every open item scored for how urgently it threatens the work it feeds (rules SRH-1..6), plus imports and saved snapshots. |
-| [`summary()`](ajaxos/api/health.py#L76-L81) | `GET /api/projects/{pid}/health/summary` Small version for the Project Home widget: live records, default settings. |
-| [`SnapshotBody`](ajaxos/api/health.py#L84-L89) | What 'Save snapshot' sends: which data, which date, the look-ahead and review allowance. |
-| [`save_snapshot()`](ajaxos/api/health.py#L92-L109) | `POST /api/projects/{pid}/health/snapshots` Freeze today's health report so it can be compared with later weeks (the trend line). |
-| [`delete_snapshot()`](ajaxos/api/health.py#L112-L122) | `DELETE /api/projects/{pid}/health/snapshots/{sid}` Remove one saved health snapshot. |
-| [`ImportBody`](ajaxos/api/health.py#L125-L128) | An uploaded CSV: its file name and its text. |
-| [`import_csv()`](ajaxos/api/health.py#L131-L147) | `POST /api/projects/{pid}/health/imports/{kind}` Replace this project's imported schedule, submittal log or RFI log with a CSV file. |
-| [`clear_imports()`](ajaxos/api/health.py#L150-L159) | `DELETE /api/projects/{pid}/health/imports` Forget every imported CSV for this project, so the report goes back to AjaxOS's own data. |
-| [`templates()`](ajaxos/api/health.py#L162-L165) | `GET /api/projects/{pid}/health/templates` The columns each CSV needs (the page turns these into downloadable templates). |
+| [`_imports()`](ajaxos/api/health.py#L35-L37) | The project's own lists (schedule, submittals, RFIs) kept for this tool, by kind. |
+| [`live_available()`](ajaxos/api/health.py#L40-L45) | SRH-7: which lists can be read live right now - their system is connected, or demo data stands in for it. |
+| [`live_available.up()`](ajaxos/api/health.py#L42-L44) | Is any of these connectors set up (or is this the demo)? |
+| [`resolve_sources()`](ajaxos/api/health.py#L48-L63) | Where each list comes from for this report: the SRH-7 default, or a person's choice per list. |
+| [`build()`](ajaxos/api/health.py#L66-L77) | Run the health rules on each list from the source chosen for it (live records or the project's own list). |
+| [`_check_params()`](ajaxos/api/health.py#L80-L85) | Refuse nonsense settings: an unknown source, a look-ahead outside 1-365 days, a review allowance outside 0-180. |
+| [`list_out()`](ajaxos/api/health.py#L88-L91) | A project list's summary for the page: which list, how many rows, where it came from, when and by whom. |
+| [`snapshot_out()`](ajaxos/api/health.py#L94-L96) | A saved health snapshot without its bulky stored copy of every row. |
+| [`report()`](ajaxos/api/health.py#L99-L115) | `GET /api/projects/{pid}/health` The Submittal & RFI Health report for a project: every open item scored for how urgently it threatens the work it feeds (rules SRH-1..6), where each list came from (SRH-7, or ?schedule=live/list&submittals=..&rfis=..), the project's own lists, and saved reviews. |
+| [`summary()`](ajaxos/api/health.py#L118-L123) | `GET /api/projects/{pid}/health/summary` Small version for the Project Home widget: each list from its default source (SRH-7), default settings. |
+| [`SnapshotBody`](ajaxos/api/health.py#L126-L132) | What 'Save review' sends: which date, the look-ahead and review allowance, and where each list comes from. |
+| [`save_snapshot()`](ajaxos/api/health.py#L135-L158) | `POST /api/projects/{pid}/health/snapshots` Freeze the health report for a review date so it can be compared with later weeks (the trend line). Saving again for the same date and the same sources replaces that day's review instead of adding a second one. |
+| [`delete_snapshot()`](ajaxos/api/health.py#L161-L171) | `DELETE /api/projects/{pid}/health/snapshots/{sid}` Remove one saved health snapshot. |
+| [`_kind()`](ajaxos/api/health.py#L177-L181) | Refuse anything but the three lists with a 404 naming them. |
+| [`_replace_list()`](ajaxos/api/health.py#L184-L192) | Swap in a new copy of one list for this project, noting how it arrived and who sent it. Caller audits and commits. |
+| [`ImportBody`](ajaxos/api/health.py#L195-L198) | An uploaded CSV: its file name and its text. |
+| [`import_csv()`](ajaxos/api/health.py#L201-L214) | `POST /api/projects/{pid}/health/imports/{kind}` Replace this project's schedule, submittal log or RFI log with a CSV file. |
+| [`clear_imports()`](ajaxos/api/health.py#L217-L226) | `DELETE /api/projects/{pid}/health/imports` Forget all of this project's own lists, so the report goes back to the live records. |
+| [`get_list()`](ajaxos/api/health.py#L229-L235) | `GET /api/projects/{pid}/health/lists/{kind}` One of the project's own lists, every row, plus where it came from (empty rows when there's none yet). |
+| [`ListBody`](ajaxos/api/health.py#L238-L241) | A whole list pushed as JSON by another system (or a script): the rows, and optionally where they came from. |
+| [`put_list()`](ajaxos/api/health.py#L244-L257) | `PUT /api/projects/{pid}/health/lists/{kind}` Replace one of the project's lists with rows sent as JSON - the same columns as the CSV templates, every row with a unique ID. This is the door for integrations and scripts that already have the data (e.g. a Procore or P6 export job) to feed the tool without a person uploading files. Audited like a CSV import. |
+| [`RowBody`](ajaxos/api/health.py#L260-L262) | One row typed in on the page (the same columns as the CSV template for that list). |
+| [`add_row()`](ajaxos/api/health.py#L265-L283) | `POST /api/projects/{pid}/health/lists/{kind}/rows` Add one row to a project list by hand (a missing activity, a submittal not in the export yet). Its ID must be new in that list. |
+| [`delete_row()`](ajaxos/api/health.py#L286-L299) | `DELETE /api/projects/{pid}/health/lists/{kind}/rows/{row_id:path}` Take one row out of a project list by its ID. The list's other rows stay. |
+| [`templates()`](ajaxos/api/health.py#L302-L305) | `GET /api/projects/{pid}/health/templates` The columns each list needs (the page turns these into downloadable CSV templates and the add-a-row form). |
 
 #### ajaxos/api/meta.py
 
@@ -1734,12 +1779,14 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`project_card()`](ajaxos/api/projects.py#L27-L61) | A project plus the headline numbers the Portfolio and project switcher show. |
-| [`list_projects()`](ajaxos/api/projects.py#L64-L70) | `GET /api/projects` The projects this person can see (their team's, or all for company-wide roles), each as a summary card. |
-| [`get_project()`](ajaxos/api/projects.py#L73-L77) | `GET /api/projects/{pid}` One project's summary card, if this person is on its team. |
-| [`directory()`](ajaxos/api/projects.py#L80-L93) | `GET /api/projects/{pid}/directory` Everyone on the job: the Ajax team, plus every company that owns schedule activities, with contacts. |
-| [`or_names()`](ajaxos/api/projects.py#L96-L98) | A database filter for 'company name is one of these'. |
-| [`feed()`](ajaxos/api/projects.py#L101-L128) | `GET /api/projects/{pid}/feed` Recent happenings on the job, newest first, built from the records themselves. |
+| [`project_card()`](ajaxos/api/projects.py#L30-L64) | A project plus the headline numbers the Portfolio and project switcher show. |
+| [`list_projects()`](ajaxos/api/projects.py#L67-L73) | `GET /api/projects` The projects this person can see (their team's, or all for company-wide roles), each as a summary card. |
+| [`get_project()`](ajaxos/api/projects.py#L76-L80) | `GET /api/projects/{pid}` One project's summary card, if this person is on its team. |
+| [`directory()`](ajaxos/api/projects.py#L83-L96) | `GET /api/projects/{pid}/directory` Everyone on the job: the Ajax team, plus every company that owns schedule activities, with contacts. |
+| [`or_names()`](ajaxos/api/projects.py#L99-L101) | A database filter for 'company name is one of these'. |
+| [`feed()`](ajaxos/api/projects.py#L104-L131) | `GET /api/projects/{pid}/feed` Recent happenings on the job, newest first, built from the records themselves. |
+| [`NewProject`](ajaxos/api/projects.py#L137-L144) | A project an admin adds by hand: the Ajax job number, its name, client, place and stage. |
+| [`add_project()`](ajaxos/api/projects.py#L147-L166) | `POST /api/projects` Add a project by hand (admins only - the same lock as Users & Permissions). Use the real Ajax job number (it must be new): it's what matches the job to the same one in Procore, P6 and CMiC once they're connected. Audited. |
 
 #### ajaxos/api/reports.py
 
@@ -1968,31 +2015,31 @@ Every function, method and class, with the explanation written right above it in
 | [`BillingPeriod`](ajaxos/models.py#L396-L410) | Month-end money position for one job (the same figures BGI's underbilling report reads). |
 | [`SyncRun`](ajaxos/models.py#L416-L426) | One attempt by a connector to pull data in (shown on the Integrations page). |
 | [`ReportSnapshot`](ajaxos/models.py#L432-L441) | A frozen copy of a Project Status Report, so last month's report never changes. |
-| [`HealthImport`](ajaxos/models.py#L447-L460) | A CSV export (schedule, submittal log or RFI log) loaded into the health tool for one project. |
-| [`HealthSnapshot`](ajaxos/models.py#L463-L481) | A saved health review (weekly check or monthly IOR), so trends can be compared over time. |
-| [`ScorecardItem`](ajaxos/models.py#L487-L497) | One recurring monthly deliverable (e.g. "Updated master schedule", due the 5th), shared by every project. |
-| [`ScorecardEntry`](ajaxos/models.py#L500-L513) | One project's status for one deliverable in one month (at most one row per project, month and item). |
-| [`CmicExportLoad`](ajaxos/models.py#L519-L536) | One load of CMiC's month-end UNDERBILLING_CASHPOSITION export (from a file or from BigQuery). |
-| [`CmicJobRecord`](ajaxos/models.py#L539-L550) | One job's row of a CMiC export, kept exactly as CMiC gave it (every rule re-runs on `record`). |
-| [`IssuedSchedule`](ajaxos/models.py#L553-L562) | The month-end Adjusted Underbillings schedule as the CFO issued it (BGI's schedule CSV), for the X checks. |
-| [`CmicReport`](ajaxos/models.py#L565-L578) | A report someone built on the My CMiC Jobs page: which jobs, which month-end, which sections. |
+| [`HealthImport`](ajaxos/models.py#L447-L461) | A project's own copy of one list for the health tool (schedule, submittal log or RFI log): a CSV export, rows pushed as JSON by another system, or rows typed in on the page. |
+| [`HealthSnapshot`](ajaxos/models.py#L464-L482) | A saved health review (weekly check or monthly IOR), so trends can be compared over time. |
+| [`ScorecardItem`](ajaxos/models.py#L488-L498) | One recurring monthly deliverable (e.g. "Updated master schedule", due the 5th), shared by every project. |
+| [`ScorecardEntry`](ajaxos/models.py#L501-L514) | One project's status for one deliverable in one month (at most one row per project, month and item). |
+| [`CmicExportLoad`](ajaxos/models.py#L520-L537) | One load of CMiC's month-end UNDERBILLING_CASHPOSITION export (from a file or from BigQuery). |
+| [`CmicJobRecord`](ajaxos/models.py#L540-L551) | One job's row of a CMiC export, kept exactly as CMiC gave it (every rule re-runs on `record`). |
+| [`IssuedSchedule`](ajaxos/models.py#L554-L563) | The month-end Adjusted Underbillings schedule as the CFO issued it (BGI's schedule CSV), for the X checks. |
+| [`CmicReport`](ajaxos/models.py#L566-L579) | A report someone built on the My CMiC Jobs page: which jobs, which month-end, which sections. |
 
 #### ajaxos/registry.py
 
 | Name | What it does |
 | --- | --- |
 | [`Tool`](ajaxos/registry.py#L36-L55) | One tool on the menu: its id, name, group, icon, whether it's live or under construction, where its data comes from, which roles may read or change it, and any extra lock (like the CMiC company-email gate). |
-| [`needs_of()`](ajaxos/registry.py#L161-L163) | The connectors this tool needs for real data (any one of them): its own `needs`, or what its source implies. |
-| [`waiting_for()`](ajaxos/registry.py#L166-L173) | In live mode, the names of the systems this tool is still waiting for (["Procore"]); empty when it can run. |
-| [`tool_status()`](ajaxos/registry.py#L176-L181) | Whether a tool opens right now: "live", or "construction" when it isn't built yet OR (live mode) the system it needs isn't connected. The menus and the server guard (security.require) both use this, so they always agree. |
-| [`permission()`](ajaxos/registry.py#L188-L199) | How much a role may do in a tool: "none", "read", "write" or "admin". |
-| [`allows()`](ajaxos/registry.py#L202-L204) | True when `role` has at least `needed` level in `tool_id` (the role alone; see user_allows). |
-| [`email_domain()`](ajaxos/registry.py#L207-L213) | The part after the LAST @, lower-cased ("pat@ajaxbuildingcompany.com" -> "ajaxbuildingcompany.com"). |
-| [`gate_open()`](ajaxos/registry.py#L216-L230) | Does this person pass a tool's extra lock? |
-| [`user_permission()`](ajaxos/registry.py#L233-L239) | What this person may do in a tool: their role's level, or "none" if the tool's gate is shut. |
-| [`user_allows()`](ajaxos/registry.py#L242-L244) | True when this person (role AND gate) has at least `needed` level in `tool_id`. |
-| [`tools_for()`](ajaxos/registry.py#L247-L265) | Every tool, each tagged with what this person may do in it (the frontend greys out 'none'). |
-| [`permission_matrix()`](ajaxos/registry.py#L268-L274) | Role x tool grid for the Users & Permissions page. |
+| [`needs_of()`](ajaxos/registry.py#L163-L165) | The connectors this tool needs for real data (any one of them): its own `needs`, or what its source implies. |
+| [`waiting_for()`](ajaxos/registry.py#L168-L175) | In live mode, the names of the systems this tool is still waiting for (["Procore"]); empty when it can run. |
+| [`tool_status()`](ajaxos/registry.py#L178-L183) | Whether a tool opens right now: "live", or "construction" when it isn't built yet OR (live mode) the system it needs isn't connected. The menus and the server guard (security.require) both use this, so they always agree. |
+| [`permission()`](ajaxos/registry.py#L190-L201) | How much a role may do in a tool: "none", "read", "write" or "admin". |
+| [`allows()`](ajaxos/registry.py#L204-L206) | True when `role` has at least `needed` level in `tool_id` (the role alone; see user_allows). |
+| [`email_domain()`](ajaxos/registry.py#L209-L215) | The part after the LAST @, lower-cased ("pat@ajaxbuildingcompany.com" -> "ajaxbuildingcompany.com"). |
+| [`gate_open()`](ajaxos/registry.py#L218-L232) | Does this person pass a tool's extra lock? |
+| [`user_permission()`](ajaxos/registry.py#L235-L241) | What this person may do in a tool: their role's level, or "none" if the tool's gate is shut. |
+| [`user_allows()`](ajaxos/registry.py#L244-L246) | True when this person (role AND gate) has at least `needed` level in `tool_id`. |
+| [`tools_for()`](ajaxos/registry.py#L249-L267) | Every tool, each tagged with what this person may do in it (the frontend greys out 'none'). |
+| [`permission_matrix()`](ajaxos/registry.py#L270-L276) | Role x tool grid for the Users & Permissions page. |
 
 #### ajaxos/security.py
 
@@ -2145,16 +2192,21 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`as_date()`](ajaxos/services/submittal_health.py#L54-L63) | A date from a date, a datetime or 'YYYY-MM-DD' text (anything else counts as missing). |
-| [`as_days()`](ajaxos/services/submittal_health.py#L66-L73) | A whole number of days; blank means `default`, negatives count as 0. |
-| [`submittal_closed()`](ajaxos/services/submittal_health.py#L76-L81) | Does this submittal status mean it's done (approved, no exceptions, closed)? 'Not approved' doesn't count. |
-| [`rfi_closed()`](ajaxos/services/submittal_health.py#L84-L87) | Does this RFI status mean it's done (closed, answered, resolved)? |
-| [`is_critical()`](ajaxos/services/submittal_health.py#L90-L92) | Read 'is this activity critical?' from whatever a spreadsheet says (yes, true, 1, critical, y). |
-| [`analyze()`](ajaxos/services/submittal_health.py#L98-L174) | Run SRH-1..6 and HI-1 over plain rows (see FIELDS). Returns the report the tool shows. |
-| [`analyze.flag()`](ajaxos/services/submittal_health.py#L106-L116) | Record one problem item: which rule, how bad, what it is, the work it threatens, when that work needs it and how many days are left. |
-| [`rows_from_records()`](ajaxos/services/submittal_health.py#L180-L194) | AjaxOS records (Procore + P6) -> the plain rows `analyze` reads. |
-| [`rows_from_imports()`](ajaxos/services/submittal_health.py#L197-L203) | Imported CSV rows -> the plain rows `analyze` reads. Without an imported schedule, the submittals and RFIs link to the project's live (P6) schedule by activity ID instead. |
-| [`parse_csv()`](ajaxos/services/submittal_health.py#L209-L235) | Read one exported log. Headers are matched loosely ('Ball In Court' = ball_in_court); the ID column is required and IDs must be unique. Raises ValueError with a plain message. |
+| [`as_date()`](ajaxos/services/submittal_health.py#L65-L74) | A date from a date, a datetime or 'YYYY-MM-DD' text (anything else counts as missing). |
+| [`as_days()`](ajaxos/services/submittal_health.py#L77-L84) | A whole number of days; blank means `default`, negatives count as 0. |
+| [`submittal_closed()`](ajaxos/services/submittal_health.py#L87-L92) | Does this submittal status mean it's done (approved, no exceptions, closed)? 'Not approved' doesn't count. |
+| [`rfi_closed()`](ajaxos/services/submittal_health.py#L95-L98) | Does this RFI status mean it's done (closed, answered, resolved)? |
+| [`is_critical()`](ajaxos/services/submittal_health.py#L101-L103) | Read 'is this activity critical?' from whatever a spreadsheet says (yes, true, 1, critical, y). |
+| [`analyze()`](ajaxos/services/submittal_health.py#L109-L185) | Run SRH-1..6 and HI-1 over plain rows (see FIELDS). Returns the report the tool shows. |
+| [`analyze.flag()`](ajaxos/services/submittal_health.py#L117-L127) | Record one problem item: which rule, how bad, what it is, the work it threatens, when that work needs it and how many days are left. |
+| [`rows_from_records()`](ajaxos/services/submittal_health.py#L191-L205) | AjaxOS records (Procore + P6) -> the plain rows `analyze` reads. |
+| [`default_sources()`](ajaxos/services/submittal_health.py#L208-L210) | SRH-7: for each list, "live" when its system is connected (or demo data stands in), otherwise "list". |
+| [`source_label()`](ajaxos/services/submittal_health.py#L213-L220) | A short name for a choice of sources, saved with each review: "live", "lists", or e.g. "schedule:live,submittals:list,rfis:list" when they're mixed. |
+| [`rows_from_imports()`](ajaxos/services/submittal_health.py#L223-L229) | Imported CSV rows -> the plain rows `analyze` reads. Without an imported schedule, the submittals and RFIs link to the project's live (P6) schedule by activity ID instead. |
+| [`_header()`](ajaxos/services/submittal_health.py#L235-L237) | A column name made comparable: 'Ball In Court' and 'ball-in-court' both become 'ball_in_court'. |
+| [`_cell()`](ajaxos/services/submittal_health.py#L240-L250) | One cell as plain text: numbers and dates written out, blanks empty, long text cut at MAX_FIELD_CHARS. |
+| [`clean_rows()`](ajaxos/services/submittal_health.py#L253-L281) | Rows from anywhere (a CSV file, a JSON push from another system, a form) -> the plain rows `analyze` reads. |
+| [`parse_csv()`](ajaxos/services/submittal_health.py#L284-L302) | Read one exported log. Headers are matched loosely ('Ball In Court' = ball_in_court); the ID column is required and IDs must be unique. Raises ValueError with a plain message. |
 
 #### ajaxos/services/underbilling.py
 
@@ -2219,9 +2271,9 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`boot()`](ajaxos/static/js/app.js#L58-L80) | Start the website: hook up the Under Construction buttons and the 'signed out' signal, load who you are, then draw the page for the current address (or the sign-in screen). |
-| [`showLogin()`](ajaxos/static/js/app.js#L83-L91) | Show the sign-in screen; once someone signs in, load their session and go to their start page. |
-| [`route()`](ajaxos/static/js/app.js#L97-L132) | Draw the page for the address in the bar (#/p/12/submittals...): check the tool exists and you may open it, load its view module, and hand it the page. |
+| [`boot()`](ajaxos/static/js/app.js#L58-L83) | Start the website: hook up the Under Construction buttons and the 'signed out' signal, load who you are, then draw the page for the current address (or the sign-in screen). |
+| [`showLogin()`](ajaxos/static/js/app.js#L86-L94) | Show the sign-in screen; once someone signs in, load their session and go to their start page. |
+| [`route()`](ajaxos/static/js/app.js#L100-L135) | Draw the page for the address in the bar (#/p/12/submittals...): check the tool exists and you may open it, load its view module, and hand it the page. |
 
 #### ajaxos/static/js/core/api.js
 
@@ -2313,28 +2365,29 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`pins()`](ajaxos/static/js/shell/shell.js#L35) | The tools pinned to your side rail (your own choice, or the default for your role). |
-| [`sourceLabel()`](ajaxos/static/js/shell/shell.js#L37) | A data source's display name ('p6' -> 'Primavera P6'). |
-| [`currentPid()`](ajaxos/static/js/shell/shell.js#L40-L45) | The project to use when someone opens a project tool from a company page. |
-| [`toolHref()`](ajaxos/static/js/shell/shell.js#L48-L50) | Where a tool lives: a project address or a company address. |
-| [`waitingNote()`](ajaxos/static/js/shell/shell.js#L53-L55) | The hazard-tape sentence for a tool that isn't on: what it's waiting for (live site), or that it isn't built yet. |
-| [`openTool()`](ajaxos/static/js/shell/shell.js#L58-L73) | Open a tool - or show the hazard tape if it's not on yet, explain a lock, or say there are no projects yet. |
-| [`noProjectsText()`](ajaxos/static/js/shell/shell.js#L76-L81) | What to say when someone opens a project tool but has no projects (a new live site, or not on any team yet). |
-| [`buildShell()`](ajaxos/static/js/shell/shell.js#L84-L121) | build |
-| [`updateShell()`](ajaxos/static/js/shell/shell.js#L124-L132) | Called on every route change: update labels and the active rail item. |
-| [`renderRail()`](ajaxos/static/js/shell/shell.js#L135-L174) | rail |
-| [`companyMenu()`](ajaxos/static/js/shell/shell.js#L177-L184) | menus |
-| [`projectMenu()`](ajaxos/static/js/shell/shell.js#L187-L216) | The project switcher drop-down: search your projects and jump to the same tool on another one. |
-| [`switchProject()`](ajaxos/static/js/shell/shell.js#L219-L223) | Keep the same tool when switching projects (Procore does this too). |
-| [`healthDot()`](ajaxos/static/js/shell/shell.js#L226) | The coloured dot for a project's health: green on track, amber at risk, red behind. |
-| [`toolMenu()`](ajaxos/static/js/shell/shell.js#L229-L271) | The Tools drop-down: every tool by group, with live ones first and an option to show the ones you can't open. |
-| [`userMenu()`](ajaxos/static/js/shell/shell.js#L274-L286) | Your account menu: your name and role, dark/light theme, compact or comfortable rows, reset pinned tools, and sign out. |
-| [`resetPreview()`](ajaxos/static/js/shell/shell.js#L289-L294) | Browser preview only: wipe this browser's copy of the demo database and start over. |
-| [`helpMenu()`](ajaxos/static/js/shell/shell.js#L297-L305) | The ? menu: the CheatSheet (opened at the chapter for the page you're on) and the future training center. |
-| [`demoInfo()`](ajaxos/static/js/shell/shell.js#L308-L328) | Explain what you're looking at: the browser preview (everything runs in this tab) or the server's demo data. |
-| [`loadNotifications()`](ajaxos/static/js/shell/shell.js#L333-L339) | Fetch your notifications and update the red count on the bell. |
-| [`notesMenu()`](ajaxos/static/js/shell/shell.js#L342-L360) | The notifications drop-down: newest first, click one to open what it's about, or mark all read. |
-| [`openPalette()`](ajaxos/static/js/shell/shell.js#L363-L424) | command palette (Ctrl+K) |
+| [`pins()`](ajaxos/static/js/shell/shell.js#L36) | The tools pinned to your side rail (your own choice, or the default for your role). |
+| [`sourceLabel()`](ajaxos/static/js/shell/shell.js#L38) | A data source's display name ('p6' -> 'Primavera P6'). |
+| [`currentPid()`](ajaxos/static/js/shell/shell.js#L41-L46) | The project to use when someone opens a project tool from a company page. |
+| [`toolHref()`](ajaxos/static/js/shell/shell.js#L49-L51) | Where a tool lives: a project address or a company address. |
+| [`waitingNote()`](ajaxos/static/js/shell/shell.js#L54-L56) | The hazard-tape sentence for a tool that isn't on: what it's waiting for (live site), or that it isn't built yet. |
+| [`openTool()`](ajaxos/static/js/shell/shell.js#L59-L74) | Open a tool - or show the hazard tape if it's not on yet, explain a lock, or say there are no projects yet. |
+| [`noProjectsText()`](ajaxos/static/js/shell/shell.js#L77-L84) | What to say when someone opens a project tool but has no projects (a new live site, or not on any team yet). |
+| [`addProjectDialog()`](ajaxos/static/js/shell/shell.js#L87-L106) | Admins: add a project by hand (job number, name, client, place, stage), then open its home page. |
+| [`buildShell()`](ajaxos/static/js/shell/shell.js#L109-L146) | build |
+| [`updateShell()`](ajaxos/static/js/shell/shell.js#L149-L157) | Called on every route change: update labels and the active rail item. |
+| [`renderRail()`](ajaxos/static/js/shell/shell.js#L160-L199) | rail |
+| [`companyMenu()`](ajaxos/static/js/shell/shell.js#L202-L209) | menus |
+| [`projectMenu()`](ajaxos/static/js/shell/shell.js#L212-L243) | The project switcher drop-down: search your projects and jump to the same tool on another one. |
+| [`switchProject()`](ajaxos/static/js/shell/shell.js#L246-L250) | Keep the same tool when switching projects (Procore does this too). |
+| [`healthDot()`](ajaxos/static/js/shell/shell.js#L253) | The coloured dot for a project's health: green on track, amber at risk, red behind. |
+| [`toolMenu()`](ajaxos/static/js/shell/shell.js#L256-L298) | The Tools drop-down: every tool by group, with live ones first and an option to show the ones you can't open. |
+| [`userMenu()`](ajaxos/static/js/shell/shell.js#L301-L313) | Your account menu: your name and role, dark/light theme, compact or comfortable rows, reset pinned tools, and sign out. |
+| [`resetPreview()`](ajaxos/static/js/shell/shell.js#L316-L321) | Browser preview only: wipe this browser's copy of the demo database and start over. |
+| [`helpMenu()`](ajaxos/static/js/shell/shell.js#L324-L332) | The ? menu: the CheatSheet (opened at the chapter for the page you're on) and the future training center. |
+| [`demoInfo()`](ajaxos/static/js/shell/shell.js#L335-L355) | Explain what you're looking at: the browser preview (everything runs in this tab) or the server's demo data. |
+| [`loadNotifications()`](ajaxos/static/js/shell/shell.js#L360-L366) | Fetch your notifications and update the red count on the bell. |
+| [`notesMenu()`](ajaxos/static/js/shell/shell.js#L369-L387) | The notifications drop-down: newest first, click one to open what it's about, or mark all read. |
+| [`openPalette()`](ajaxos/static/js/shell/shell.js#L390-L451) | command palette (Ctrl+K) |
 
 #### ajaxos/static/js/ui/charts.js
 
@@ -2515,8 +2568,11 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`empty()`](ajaxos/static/js/views/home.js#L207-L209) | A small 'nothing here' message with an icon, for an empty widget. |
-| [`render()`](ajaxos/static/js/views/home.js#L212-L344) | page |
+| [`metaLine()`](ajaxos/static/js/views/home.js#L215-L218) | One line of the banner's details with separators, skipping blanks (a project added by hand may have few). |
+| [`waits()`](ajaxos/static/js/views/home.js#L224-L228) | On a live site: what a tool is waiting for ("Waits for Primavera P6 or Outbuild"), or '' when it's on. |
+| [`empty()`](ajaxos/static/js/views/home.js#L231-L233) | A small 'nothing here' message with an icon, for an empty widget. |
+| [`render()`](ajaxos/static/js/views/home.js#L236-L387) | page |
+| [`render.heroStats()`](ajaxos/static/js/views/home.js#L294-L311) | The banner figures. Each comes from a system (schedule from P6, money from CMiC, checks from all of them); on a live site one whose system isn't connected shows a dash and what it waits for, never a zero that looks real. |
 
 #### ajaxos/static/js/views/inspections.js
 
@@ -2588,11 +2644,16 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`render()`](ajaxos/static/js/views/submittal_health.js#L29-L185) | The Submittal & RFI Health page: open submittals and RFIs ranked by how urgently they threaten the work they feed, with settings, imports, snapshots and trend. |
-| [`render.load()`](ajaxos/static/js/views/submittal_health.js#L38-L41) | Fetch the health report with the current settings. |
-| [`render.draw()`](ajaxos/static/js/views/submittal_health.js#L91-L136) | Draw the health score, counts, the issue list and the trend. |
-| [`importDialog()`](ajaxos/static/js/views/submittal_health.js#L188-L220) | The Import dialog: download a CSV template, then load a Procore export instead of AjaxOS's own data. |
-| [`rulesDialog()`](ajaxos/static/js/views/submittal_health.js#L223-L237) | The 'How it's scored' dialog: each rule (SRH-1..6) with its severity in plain words. |
+| [`label()`](ajaxos/static/js/views/submittal_health.js#L36) | A column name as people read it, in sentence case ('ball_in_court' -> 'Ball in court', 'activity_id' -> 'Activity ID'). |
+| [`isDate()`](ajaxos/static/js/views/submittal_health.js#L38) | Is this column a date? (Date columns get a date picker in the form and show as dates in the list.) |
+| [`render()`](ajaxos/static/js/views/submittal_health.js#L44-L226) | The Submittal & RFI Health page: open submittals and RFIs ranked by how urgently they threaten the work they feed, with settings, imports, snapshots and trend. |
+| [`render.load()`](ajaxos/static/js/views/submittal_health.js#L57-L61) | Fetch the health report with the current settings and list sources. |
+| [`render.draw()`](ajaxos/static/js/views/submittal_health.js#L110-L146) | Draw the health score, counts, the issue list and the trend. |
+| [`render.drawSources()`](ajaxos/static/js/views/submittal_health.js#L149-L171) | The Data panel: for each list, Live or List (SRH-7), what that means right now, and a button to open the list. |
+| [`importDialog()`](ajaxos/static/js/views/submittal_health.js#L229-L261) | The Import dialog: download a CSV template, then load a Procore export instead of AjaxOS's own data. |
+| [`sourceName()`](ajaxos/static/js/views/submittal_health.js#L264-L266) | A data source's display name, from the connector list the server sent ('p6' -> 'Primavera P6'). |
+| [`listDrawer()`](ajaxos/static/js/views/submittal_health.js#L272-L304) | The list drawer: every row of one of the project's lists, with Add row (a form built from the CSV template's columns), a delete button per row, and Download CSV. `changed` redraws the page after an edit. |
+| [`rulesDialog()`](ajaxos/static/js/views/submittal_health.js#L307-L322) | The 'How it's scored' dialog: each rule (SRH-1..6) with its severity in plain words. |
 
 #### ajaxos/static/js/views/submittals.js
 
@@ -2838,6 +2899,16 @@ Every function, method and class, with the explanation written right above it in
 | [`test_out_of_sequence_and_open_ends_are_reported()`](tests/test_cpm.py#L56-L60) | Checks that out of sequence and open ends are reported. |
 | [`test_logic_loop_is_refused()`](tests/test_cpm.py#L63-L65) | Checks that logic loop is refused. |
 
+#### tests/test_health_lists.py
+
+| Name | What it does |
+| --- | --- |
+| [`test_clean_rows_matches_columns_loosely_and_refuses_bad_rows()`](tests/test_health_lists.py#L17-L25) | Checks that clean rows matches columns loosely and refuses bad rows. |
+| [`test_srh7_each_list_goes_live_when_its_system_is_connected()`](tests/test_health_lists.py#L28-L32) | Checks that srh7 each list goes live when its system is connected. |
+| [`test_a_system_can_push_a_list_and_people_can_edit_it()`](tests/test_health_lists.py#L35-L64) | Checks that a system can push a list and people can edit it. |
+| [`test_saving_a_review_twice_on_one_day_replaces_it()`](tests/test_health_lists.py#L67-L76) | Checks that saving a review twice on one day replaces it. |
+| [`test_admins_add_projects_by_hand()`](tests/test_health_lists.py#L79-L94) | Checks that admins add projects by hand. |
+
 #### tests/test_health_scorecard.py
 
 | Name | What it does |
@@ -2862,7 +2933,7 @@ Every function, method and class, with the explanation written right above it in
 
 | Name | What it does |
 | --- | --- |
-| [`test_live_site_has_no_demo_data_and_waits_for_its_connectors()`](tests/test_live_mode.py#L47-L76) | Checks that live site has no demo data and waits for its connectors. |
+| [`test_live_site_has_no_demo_data_and_waits_for_its_connectors()`](tests/test_live_mode.py#L54-L90) | Checks that live site has no demo data and waits for its connectors. |
 
 #### tests/test_preview_bridge.py
 

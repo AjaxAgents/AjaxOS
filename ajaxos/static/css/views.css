@@ -398,6 +398,8 @@ button.w-row:last-child { border-bottom: 0; }
 .hm-field input[type=number] { width: 68px; }
 .hm-field input[type=date] { width: 150px; }
 .hm-split { margin-top: 14px; grid-template-columns: minmax(0, 1fr) 320px; }
+.hm-src { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.hm-src:first-child { padding-top: 0; }
 @media (max-width: 1100px) { .hm-split { grid-template-columns: 1fr; } }
 
 /* Monthly Scorecard */

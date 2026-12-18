@@ -33,8 +33,12 @@ tool, saying what they're waiting for ("starts working when Procore is connected
 projects come from); [waiting_for](@ajaxos/registry.py:waiting_for) checks which of them is connected, and
 [tool_status](@ajaxos/registry.py:tool_status) turns that into "live" or "construction". The menus and the server's
 guard both ask tool_status, so a waiting tool can't be opened by typing its address either. Tools that run on AjaxOS's
-own records (Users, Integrations, AHJ Portals, the CheatSheet, Deliveries, Inspections) work from day one. With no
-projects yet, project tools say so instead of opening ([noProjects](@ajaxos/static/js/shell/page.js:noProjects)).
+own records (Users, Integrations, AHJ Portals, the CheatSheet, Deliveries, Inspections) work from day one, and so
+does [Submittal & RFI Health](#where-the-data-comes-from), which can run on a project's own lists. With no projects yet,
+project tools say so instead of opening ([noProjects](@ajaxos/static/js/shell/page.js:noProjects)), and an admin can
+add a project by hand ([addProjectDialog](@ajaxos/static/js/shell/shell.js:addProjectDialog)). The Status Report needs at
+least one system to cross-check, so it waits too, and Project Home shows a dash with what each figure waits for rather
+than zeros that look real ([waits](@ajaxos/static/js/views/home.js:waits)).
 
 One more lock, **ACC-6**: demo data only ever goes into a demo database, meaning an empty one or one holding nobody but
 demo people ([is_demo_database](@ajaxos/services/accounts.py:is_demo_database)). So switching demo mode on by mistake
