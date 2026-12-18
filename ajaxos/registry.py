@@ -50,9 +50,9 @@ class Tool:
     default: str = "read"
     # An extra lock on top of the role. "cmic" = CMiC data: also needs a company email (see gate_open).
     gate: str = ""
-    # In live mode, the outside systems this tool needs before it has real data to show (any one will do). Left empty,
-    # it follows `source` (SOURCE_NEEDS); tools that run on AjaxOS's own records need nothing.
-    needs: tuple[str, ...] = ()
+    # In live mode, the outside systems this tool needs before it has real data to show (any one will do). Left as
+    # None it follows `source` (SOURCE_NEEDS); () means it needs none (it runs on AjaxOS's own records or lists).
+    needs: tuple[str, ...] | None = None
 
 
 # Shorthands so the table below stays readable.
@@ -106,7 +106,8 @@ TOOLS: list[Tool] = [
     Tool("transmittals", "Transmittals", "Project Management", "send", source="procore", blurb="Formal document transmittals."),
     Tool("submittal_health", "Submittal & RFI Health", "Project Management", "heart-pulse", status="live", source="procore",
          blurb="Which open submittals and RFIs threaten the work they feed, sorted by urgency.",
-         access={"project_manager": "write", "executive": "write"}),
+         access={"project_manager": "write", "executive": "write"},
+         needs=()),  # works before Procore/P6 are connected, on the project's own lists (CSV, API or typed in; SRH-7)
     Tool("submittal_review", "Submittal Pre-Review", "Project Management", "scan-search", source="ajaxos",
          blurb="Ajax Submittal Manager: first-pass spec compliance review with Bluebeam markups.", access=PM_WRITE),
 
@@ -143,7 +144,8 @@ TOOLS: list[Tool] = [
     # ---- Project: reporting ----------------------------------------------------------------
     Tool("status_report", "Status Report", "Reporting", "file-text", status="live", source="ajaxos",
          blurb="One validated report from every system: on demand or monthly.",
-         access={"executive": "write", "project_manager": "write"}),
+         access={"executive": "write", "project_manager": "write"},
+         needs=("procore", "p6", "outbuild", "cmic")),  # it cross-checks those systems; with none connected it has nothing to check
     Tool("scorecard", "Monthly Scorecard", "Reporting", "clipboard-list", status="live", source="ajaxos",
          blurb="Monthly deliverables checklist (IOR) per project, with history and a regional view.",
          access={"executive": "write", "project_manager": "write", "scheduler": "write"}),
@@ -160,7 +162,7 @@ SOURCE_NEEDS: dict[str, tuple[str, ...]] = {
 
 def needs_of(tool: Tool) -> tuple[str, ...]:
     """The connectors this tool needs for real data (any one of them): its own `needs`, or what its source implies."""
-    return tool.needs or SOURCE_NEEDS.get(tool.source, ())
+    return tool.needs if tool.needs is not None else SOURCE_NEEDS.get(tool.source, ())
 
 
 def waiting_for(tool: Tool) -> list[str]:

@@ -15,7 +15,7 @@ import { mount } from './core/dom.js';
 import { go, parseRoute } from './core/router.js';
 import { loadSession, project, state, tool } from './core/store.js';
 import { errorBox, loading, noAccess, noProjects } from './shell/page.js';
-import { buildShell, openTool, updateShell } from './shell/shell.js';
+import { addProjectDialog, buildShell, openTool, updateShell } from './shell/shell.js';
 import { closeDrawer, closePopover, underConstruction } from './ui/overlay.js';
 
 // Which module draws which tool. [file in /views, exported function]
@@ -56,10 +56,13 @@ let renderSeq = 0;
  * page for the current address (or the sign-in screen).
  */
 async function boot() {
-  // Any element with data-uc="..." opens the Under Construction popup. (One listener for the whole site.)
+  // Any element with data-uc="..." opens the Under Construction popup, and any [data-add-project] button opens Add a
+  // project (admins; e.g. on the "No projects yet" page). One listener for the whole site.
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-uc]');
     if (b) { e.preventDefault(); underConstruction(b.dataset.uc, { note: b.dataset.ucNote, source: b.dataset.ucSource }); }
+    const add = e.target.closest('[data-add-project]');
+    if (add) { add.closest('.overlay')?.querySelector('[data-close]')?.click(); addProjectDialog(); }
   });
   // Signed out (by the menu, or because the session expired): forget who was here and show the sign-in page.
   window.addEventListener('ajaxos:signed-out', () => {

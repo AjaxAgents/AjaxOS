@@ -22,9 +22,16 @@ The rules, in the order they are tried (the first one that matches decides):
 Closed means: submittals marked approved / approved as noted / no exceptions / closed
 (but not "not approved"); RFIs marked closed / answered / resolved. Everything else is open.
 
-Two places the records can come from, both turned into the same plain rows first:
-- AjaxOS records (Procore submittals and RFIs, P6 activities): `rows_from_records`.
-- CSV exports imported into the tool (for testing a job's own logs): `rows_from_imports`.
+Where the records come from. The tool works on three lists - the schedule, the submittal log and the RFI log - and
+each list has two possible sources, both turned into the same plain rows first:
+- LIVE: AjaxOS's own records, filled by the connectors (Procore submittals and RFIs, P6 / Outbuild activities):
+  `rows_from_records`.
+- LIST: the project's own copy of that list, kept in AjaxOS: a CSV export (`parse_csv`), rows pushed as JSON by
+  another system through the API (`clean_rows`), or rows typed in on the page. Lets a job use the tool before its
+  systems are connected, and test its own exports.
+  SRH-7 Source - each list is read LIVE when its system is connected (or demo data stands in for it), otherwise from
+                 the project's LIST (`default_sources`). A person can switch any list either way. So as each API is
+                 connected, its list moves over to live data by itself, one system at a time.
 """
 from __future__ import annotations
 
@@ -46,6 +53,10 @@ FIELDS: dict[str, list[str]] = {
 }
 ID_FIELD = {"schedule": "activity_id", "submittals": "id", "rfis": "id"}
 MAX_IMPORT_ROWS = 20_000
+MAX_FIELD_CHARS = 500  # longer text in one cell is cut, so one bad export can't bloat the database
+LISTS = ("schedule", "submittals", "rfis")
+# SRH-7: which connector(s) feed each list live (any one will do; see registry.SOURCE_NEEDS for the same idea).
+LIST_SYSTEMS: dict[str, tuple[str, ...]] = {"schedule": ("p6", "outbuild"), "submittals": ("procore",), "rfis": ("procore",)}
 
 
 # --------------------------------------------------------------------------- small helpers
@@ -194,6 +205,21 @@ def rows_from_records(activities, submittals, rfis) -> tuple[list[dict], list[di
     return schedule, subs, rf
 
 
+def default_sources(live_available: dict[str, bool]) -> dict[str, str]:
+    """SRH-7: for each list, "live" when its system is connected (or demo data stands in), otherwise "list"."""
+    return {k: "live" if live_available.get(k) else "list" for k in LISTS}
+
+
+def source_label(sources: dict[str, str]) -> str:
+    """A short name for a choice of sources, saved with each review: "live", "lists", or e.g.
+    "schedule:live,submittals:list,rfis:list" when they're mixed."""
+    if all(sources.get(k) == "live" for k in LISTS):
+        return "live"
+    if all(sources.get(k) == "list" for k in LISTS):
+        return "lists"
+    return ",".join(f"{k}:{sources.get(k)}" for k in LISTS)
+
+
 def rows_from_imports(imports: dict[str, list[dict]], activities=None) -> tuple[list[dict], list[dict], list[dict]]:
     """Imported CSV rows -> the plain rows `analyze` reads. Without an imported schedule, the
     submittals and RFIs link to the project's live (P6) schedule by activity ID instead."""
@@ -206,30 +232,71 @@ def rows_from_imports(imports: dict[str, list[dict]], activities=None) -> tuple[
 # --------------------------------------------------------------------------- CSV import
 
 
+def _header(name: Any) -> str:
+    """A column name made comparable: 'Ball In Court' and 'ball-in-court' both become 'ball_in_court'."""
+    return str(name or "").strip().lower().replace(" ", "_").replace("-", "_")
+
+
+def _cell(value: Any) -> str:
+    """One cell as plain text: numbers and dates written out, blanks empty, long text cut at MAX_FIELD_CHARS."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "yes" if value else ""
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()[:10]
+    if isinstance(value, (dict, list)):
+        raise ValueError("Each cell must be plain text, a number or a date, not a list or an object.")
+    return str(value).strip()[:MAX_FIELD_CHARS]
+
+
+def clean_rows(records: Any, kind: str, skip_blank_ids: bool = False) -> list[dict]:
+    """Rows from anywhere (a CSV file, a JSON push from another system, a form) -> the plain rows `analyze` reads.
+
+    Keeps only the columns in FIELDS (names matched loosely), turns every value into text, and insists on an ID in
+    every row (or skips rows without one, for CSV files with blank lines) with no ID repeated. Raises ValueError with a
+    plain message, so the person or system sending it knows what to fix.
+    """
+    if kind not in FIELDS:
+        raise ValueError(f"Unknown list '{kind}'. Use one of: {', '.join(LISTS)}.")
+    if not isinstance(records, list):
+        raise ValueError("Send a list of rows (a JSON array of objects).")
+    if len(records) > MAX_IMPORT_ROWS:
+        raise ValueError(f"More than {MAX_IMPORT_ROWS:,} rows; split the list.")
+    id_col = ID_FIELD[kind]
+    out, seen = [], set()
+    for n, raw in enumerate(records, start=1):
+        if not isinstance(raw, dict):
+            raise ValueError(f"Row {n} isn't an object with column names.")
+        given = {_header(k): v for k, v in raw.items()}
+        rec = {f: _cell(given.get(f)) for f in FIELDS[kind]}
+        if not rec[id_col]:
+            if skip_blank_ids:
+                continue
+            raise ValueError(f"Row {n} has no {id_col}.")
+        if rec[id_col] in seen:
+            raise ValueError(f"'{rec[id_col]}' appears twice in the {id_col} column.")
+        seen.add(rec[id_col])
+        out.append(rec)
+    return out
+
+
 def parse_csv(text: str, kind: str) -> list[dict]:
     """Read one exported log. Headers are matched loosely ('Ball In Court' = ball_in_court);
     the ID column is required and IDs must be unique. Raises ValueError with a plain message."""
     if kind not in FIELDS:
         raise ValueError(f"Unknown list '{kind}'.")
-    reader = csv.reader(io.StringIO(text.lstrip("﻿")))
+    reader = csv.reader(io.StringIO(text.lstrip("\ufeff")))
     rows = [r for r in reader if any(c.strip() for c in r)]
     if not rows:
         raise ValueError("The file is empty.")
-    headers = [h.strip().lower().replace(" ", "_").replace("-", "_") for h in rows[0]]
+    headers = [_header(h) for h in rows[0]]
     id_col = ID_FIELD[kind]
     if id_col not in headers:
         raise ValueError(f"Missing the '{id_col}' column. Download the template to see the expected columns.")
     if len(rows) - 1 > MAX_IMPORT_ROWS:
         raise ValueError(f"More than {MAX_IMPORT_ROWS:,} rows; split the file.")
-    out, seen = [], set()
-    for raw in rows[1:]:
-        rec = {f: (raw[headers.index(f)].strip() if f in headers and headers.index(f) < len(raw) else "") for f in FIELDS[kind]}
-        if not rec[id_col]:
-            continue
-        if rec[id_col] in seen:
-            raise ValueError(f"'{rec[id_col]}' appears twice in the {id_col} column.")
-        seen.add(rec[id_col])
-        out.append(rec)
+    out = clean_rows([dict(zip(headers, raw)) for raw in rows[1:]], kind, skip_blank_ids=True)
     if not out:
         raise ValueError(f"No rows with a {id_col}.")
     return out
